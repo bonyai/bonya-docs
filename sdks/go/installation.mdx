@@ -3,7 +3,7 @@ title: Installation
 description: Install and configure the Go SDK
 ---
 
-The Go SDK's module path is `github.com/bonyai/bonya-sdk-go`, package name `bonya`. It talks to the Bonya REST API over HTTPS, and to the sandbox edge over a WebSocket for streaming exec and terminal sessions.
+The Go SDK's module path is `github.com/bonyai/go-sdk`, package name `bonya`. It talks to the Bonya REST API over HTTPS, and to the sandbox edge over a WebSocket for streaming exec and terminal sessions.
 
 ## Requirements
 
@@ -14,7 +14,7 @@ The Go SDK's module path is `github.com/bonyai/bonya-sdk-go`, package name `bony
 ## Install
 
 ```bash
-go get github.com/bonyai/bonya-sdk-go
+go get github.com/bonyai/go-sdk
 ```
 
 ## Configure
@@ -61,7 +61,7 @@ import (
 	"fmt"
 	"log"
 
-	bonya "github.com/bonyai/bonya-sdk-go"
+	bonya "github.com/bonyai/go-sdk"
 )
 
 func main() {
