@@ -1,0 +1,215 @@
+---
+title: Endpoints
+description: Serve a model on GPUs at its own OpenAI-compatible HTTPS URL
+---
+
+An **endpoint** serves one model on GPUs at its own HTTPS URL, with an OpenAI-compatible API. You pick a model, Bonya starts the GPUs and loads it, and you call the URL from your code, from the CLI, or from any OpenAI client.
+
+<Note>
+Endpoints are available only where the service has them enabled. Where they are not, `GET /v1/endpoints` answers `404` with no problem `code`, and the SDKs raise an "endpoints not enabled" error.
+</Note>
+
+## Ask a model
+
+<CodeGroup>
+```shell CLI
+bonya endpoint create my-llm --model MODEL_ID --wait
+bonya endpoint chat my-llm "Why is the sky blue?"
+```
+
+```ts TypeScript
+const { endpoint, key } = await client.createEndpoint({ name: "my-llm", modelId: "MODEL_ID" });
+await client.waitForEndpoint(endpoint.id); // the first start downloads the model
+
+const ai = await client.inference("my-llm", key?.secret);
+console.log(await ai.ask("Why is the sky blue?"));
+```
+
+```python Python
+endpoint, key = client.create_endpoint("my-llm", model_id="MODEL_ID")
+client.wait_for_endpoint(endpoint.id)    # the first start downloads the model
+
+ai = client.inference("my-llm", key.secret)
+print(ai.ask("Why is the sky blue?"))
+```
+
+```go Go
+ep, key, err := client.CreateEndpoint(ctx, bonya.CreateEndpointOptions{Name: "my-llm", ModelID: "MODEL_ID"})
+// poll client.GetEndpoint until ep.ReadyReplicas > 0
+
+ai, err := client.Inference(ctx, "my-llm", key.Secret)
+answer, err := ai.Ask(ctx, "Why is the sky blue?")
+```
+
+```shell cURL
+curl https://my-llm-abc123.run.bonya.ai/v1/chat/completions \
+  -H "Authorization: Bearer $BONYA_ENDPOINT_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"my-llm","messages":[{"role":"user","content":"Why is the sky blue?"}]}'
+```
+</CodeGroup>
+
+`MODEL_ID` is an id from the model library: run `bonya endpoint models`, or call `GET /v1/endpoint-models`.
+
+**MCP:** `endpoint_model_list`, `endpoint_create`, `endpoint_chat`.
+
+## The URL
+
+Every endpoint has a base URL such as `https://my-llm-abc123.run.bonya.ai/v1`. It speaks the OpenAI API (chat completions, completions, embeddings and models), and the **model name is the endpoint's name**. To use an OpenAI client, set its base URL to the endpoint URL and its API key to an endpoint key:
+
+```python
+from openai import OpenAI
+
+oai = OpenAI(base_url="https://my-llm-abc123.run.bonya.ai/v1", api_key="bep_...")
+oai.chat.completions.create(model="my-llm", messages=[{"role": "user", "content": "Hello"}])
+```
+
+The SDKs give you these settings: `endpoint.openai()` in Python and TypeScript, `ep.OpenAI()` in Go.
+
+## Choosing a model
+
+An endpoint serves either a **library model** (tested by Bonya, so it runs as we tested it) or any compatible **Hugging Face repository**.
+
+| Step | REST | CLI |
+| --- | --- | --- |
+| List the library | `GET /v1/endpoint-models` | `bonya endpoint models` |
+| Search Hugging Face | `GET /v1/endpoint-models/search?q=` | `bonya endpoint models --search qwen3` |
+| Check that a model fits | `POST /v1/endpoint-models/check` | `bonya endpoint check Qwen/Qwen3-8B` |
+
+A check reports the model's size, its context length, and which **setups** hold it. A setup is the GPUs of one replica, like `a10x2` (two A10s). Each setup says whether the model `fits`, whether it is `available` now, and why not when it is not. Create picks the smallest setup that fits unless you pass `setup`.
+
+Gated or private repositories need a Hugging Face token stored as a [secret](/concepts/secrets): pass its id as `hf_secret_id`.
+
+<Note>
+A model whose license is not on the permissive list reports `license_confirm_required`. Creating it then needs `accept_license: true` in the REST request, to confirm you may deploy it. The SDKs, CLI and MCP do not set this yet.
+</Note>
+
+## Creating an endpoint
+
+`POST /v1/endpoints` returns `201` straight away. Loading the model takes a few minutes, so poll the endpoint (`GET /v1/endpoints/{id}`) until `ready_replicas` is above zero, or use `waitForEndpoint` / `wait_for_endpoint` / `bonya endpoint create --wait`.
+
+<ParamField body="name" type="string" required>
+  Part of the URL, and the model name callers send. Lowercase letters, digits and hyphens, 2–40 characters, starting with a letter. Unique in the organization.
+</ParamField>
+<ParamField body="model_id" type="string">
+  A library model. Set this or `repo`.
+</ParamField>
+<ParamField body="repo" type="string">
+  A Hugging Face repository, such as `Qwen/Qwen3-8B`. Set this or `model_id`.
+</ParamField>
+<ParamField body="revision" type="string">
+  The repository revision. Default: its main branch.
+</ParamField>
+<ParamField body="hf_secret_id" type="string">
+  A secret holding a Hugging Face token, for gated models.
+</ParamField>
+<ParamField body="setup" type="string">
+  The GPUs of one replica, such as `a10x2`.
+</ParamField>
+<ParamField body="max_context" type="integer">
+  Context length in tokens. Default: worked out from the model and the GPUs.
+</ParamField>
+<ParamField body="replicas" type="integer" default="1">
+  How many copies of the model to run, 1 to 8.
+</ParamField>
+<ParamField body="access" type="string" default="key">
+  `key` or `public`. See [Access and keys](#access-and-keys).
+</ParamField>
+
+Create accepts an `Idempotency-Key` header (see [Idempotency](/concepts/idempotency)). A repeated create returns the endpoint **without its key**, because a secret is shown once.
+
+The endpoint looks like this:
+
+```json
+{
+  "id": "ep-7k2m9x",
+  "name": "my-llm",
+  "url": "https://my-llm-abc123.run.bonya.ai/v1",
+  "state": "active",
+  "status": "ready",
+  "access": "key",
+  "kind": "chat",
+  "repo": "Qwen/Qwen3-8B",
+  "max_context": 32768,
+  "gpu_type": "a10",
+  "gpu_count": 1,
+  "replicas": 1,
+  "ready_replicas": 1,
+  "key": { "id": "ek-1", "name": "default", "hint": "bep_ab12", "secret": "bep_..." }
+}
+```
+
+`key` appears only on the create response. `last_error` says why an endpoint is failing.
+
+## Access and keys
+
+- **`key`** (default): callers send `Authorization: Bearer bep_...`. A missing or wrong key gets `401 invalid_api_key`.
+- **`public`**: anyone with the URL can call it. Use this only for models you are happy to expose, because every request runs on your GPUs.
+
+Endpoint keys start with `bep_` and belong to one endpoint. They are separate from your Bonya API key, so you can hand one to an application without giving it your account.
+
+| Action | REST | CLI |
+| --- | --- | --- |
+| List keys (no secrets) | `GET /v1/endpoints/{id}/keys` | `bonya endpoint key list my-llm` |
+| Create a key | `POST /v1/endpoints/{id}/keys` | `bonya endpoint key create my-llm ci` |
+| Revoke a key | `DELETE /v1/endpoints/{id}/keys/{key_id}` | `bonya endpoint key revoke my-llm` |
+
+A key's `secret` is returned once, by the call that creates it. Save it then. Switch access with `PATCH /v1/endpoints/{id}` and `{"access": "public"}`.
+
+The SDKs read the key from the `BONYA_ENDPOINT_KEY` environment variable when you do not pass one.
+
+## Stop, start, and delete
+
+`POST /v1/endpoints/{id}/stop` stops the replicas and **frees the GPUs**. The URL and keys stay, and the URL answers `503 endpoint_stopped`. `POST /v1/endpoints/{id}/start` starts it again. A stopped endpoint is not woken by traffic.
+
+`DELETE /v1/endpoints/{id}` removes the endpoint, its URL and its keys for good.
+
+`PATCH /v1/endpoints/{id}` changes `replicas` (1 to 8) or `access`.
+
+## Replicas, logs, and metrics
+
+A replica is one copy of the model on its own GPUs.
+
+| Action | REST | CLI |
+| --- | --- | --- |
+| List replicas | `GET /v1/endpoints/{id}/replicas` | `bonya endpoint replicas my-llm` |
+| Model-server log | `GET /v1/endpoints/{id}/replicas/{replica_id}/logs` | `bonya endpoint logs my-llm` |
+| Load | `GET /v1/endpoints/{id}/replicas/{replica_id}/metrics` | `bonya endpoint metrics my-llm` |
+
+Metrics report requests running and waiting, cache use, prompt and generated tokens, and mean first-token and request latency.
+
+## Try it without a key
+
+`POST /v1/endpoints/{id}/try` sends a short chat **through the Bonya API**, with your API key and no endpoint key. It is what the console's try box uses, answers are capped at 512 tokens, and it is for checking an endpoint. To use the model, call its URL.
+
+```json
+{ "messages": [{ "role": "user", "content": "Hello" }], "stream": true }
+```
+
+With `"stream": true` the response is server-sent events: `data:` lines of `{"delta": "text"}`, then `{"done": true}` or `{"error": "..."}`. A stream that ends without `done` failed.
+
+## Errors from the URL
+
+Calls to the endpoint URL answer in the OpenAI error shape, not problem+json:
+
+```json
+{ "error": { "message": "...", "type": "...", "code": "endpoint_stopped" } }
+```
+
+| `code` | Status | Meaning | Retry? |
+| --- | --- | --- | --- |
+| `invalid_api_key` | 401 | The key is missing, wrong or revoked. | No |
+| `endpoint_stopped` | 503 | The endpoint is stopped. Start it. | No |
+| `endpoint_not_ready` | 503 | No replica is ready yet (still loading). | Yes |
+| `endpoint_unavailable` | 503 | The endpoint cannot take the request now. | Yes |
+| `too_many_requests` | 429 | The endpoint is busy. Honor `Retry-After`. | Yes |
+| `replica_failed` | 503 | A replica failed while serving the request. | No |
+| `request_too_large` | 413 | The request is larger than the endpoint accepts. | No |
+
+Retry only the codes marked "Yes", which are the ones where the request never reached the model, or when the connection was refused. Retrying anything else can run an expensive generation twice. The SDKs follow this rule.
+
+## Related
+
+- [Sandboxes](/concepts/sandboxes#gpus) — GPU sandboxes, for your own code on a GPU.
+- [`bonya endpoint`](/cli-reference/endpoint) — the CLI, including `bonya endpoint chat`.
+- [API reference](/api-reference) — every endpoint route.

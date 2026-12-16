@@ -19,6 +19,8 @@ security:
 tags:
   - name: Sandboxes
     description: Create, look up, list, pause, fork, snapshot, and delete sandboxes.
+  - name: Endpoints
+    description: Serve a model at its own OpenAI-compatible HTTPS URL, with keys, replicas and logs. Available only where the service has endpoints enabled.
   - name: Snapshots
     description: Named point-in-time copies of a sandbox that new sandboxes can start from.
   - name: Templates
@@ -405,6 +407,10 @@ paths:
           in: query
           description: Include disposable (job-created) sandboxes.
           schema: { type: boolean, default: false }
+        - name: gpu
+          in: query
+          description: true lists only GPU sandboxes, false only those without a GPU. Omit for both.
+          schema: { type: boolean }
       responses:
         '200':
           description: Sandbox page
@@ -446,7 +452,10 @@ paths:
       operationId: listGpuOptions
       tags: [Sandboxes]
       summary: List GPU options
-      description: The GPU type and count combinations a sandbox can be created with.
+      description: >-
+        gpu_options are the type and count combinations a sandbox can be
+        created with right now. gpu_choices lists every GPU machine, with
+        whether it is available and, when it is not, why.
       responses:
         '200':
           description: Options
@@ -454,11 +463,32 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [gpu_options]
+                required: [gpu_options, gpu_choices]
                 properties:
                   gpu_options:
                     type: array
                     items: { $ref: '#/components/schemas/GpuRequest' }
+                  gpu_choices:
+                    type: array
+                    items: { $ref: '#/components/schemas/GpuChoice' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/sandbox/summary:
+    get:
+      operationId: getSandboxSummary
+      tags: [Sandboxes]
+      summary: Summarize sandboxes
+      description: >-
+        Counts sandboxes and GPU sandboxes by state, with what is running and
+        what counts against the plan's limits, without listing anything.
+        Disposable job sandboxes are left out, as in the list.
+      parameters:
+        - $ref: '#/components/parameters/OrganizationHeader'
+      responses:
+        '200':
+          description: Summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SandboxSummary' }
         default: { $ref: '#/components/responses/Problem' }
   /v1/sandbox/{sandbox_id}:
     parameters:
@@ -1079,6 +1109,344 @@ paths:
   # Workflows (durable jobs). Member-authenticated like the sandbox surface
   # above, not JWT-only like organization administration below: any member
   # who can run a command interactively can run the same command as a job.
+  /v1/endpoint-models:
+    get:
+      operationId: listEndpointModels
+      tags: [Endpoints]
+      summary: List library models
+      description: The tested models an endpoint can serve. Returns 404 where endpoints are not enabled.
+      responses:
+        '200':
+          description: Models
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  models:
+                    type: array
+                    items: { $ref: '#/components/schemas/EndpointModel' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/endpoint-models/search:
+    get:
+      operationId: searchEndpointModels
+      tags: [Endpoints]
+      summary: Search Hugging Face models
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Matches
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  models:
+                    type: array
+                    items: { $ref: '#/components/schemas/FoundModel' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/endpoint-models/check:
+    post:
+      operationId: checkEndpointModel
+      tags: [Endpoints]
+      summary: Check that a model fits
+      description: Works out the model's size, context length and which GPU setups hold it. It can take several seconds.
+      parameters:
+        - $ref: '#/components/parameters/OrganizationHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [repo]
+              properties:
+                repo: { type: string }
+                revision: { type: string }
+                hf_secret_id: { type: string }
+      responses:
+        '200':
+          description: Fit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EndpointModelFit' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/endpoints:
+    get:
+      operationId: listEndpoints
+      tags: [Endpoints]
+      summary: List endpoints
+      description: Returns 404 without a problem code where endpoints are not enabled.
+      parameters:
+        - $ref: '#/components/parameters/OrganizationHeader'
+      responses:
+        '200':
+          description: Endpoints
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  endpoints:
+                    type: array
+                    items: { $ref: '#/components/schemas/Endpoint' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createEndpoint
+      tags: [Endpoints]
+      summary: Create an endpoint
+      description: >-
+        Starts the replicas and returns at once; loading the model takes a few
+        minutes, so poll the endpoint until ready_replicas is above zero. With
+        key access the answer carries the first key, whose secret is shown only
+        here. A repeated create with the same Idempotency-Key returns the
+        endpoint without the key.
+      parameters:
+        - $ref: '#/components/parameters/OrganizationHeader'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EndpointCreate' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EndpointWithKey' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/endpoints/{endpoint_id}:
+    parameters:
+      - $ref: '#/components/parameters/EndpointID'
+      - $ref: '#/components/parameters/OrganizationHeader'
+    get:
+      operationId: getEndpoint
+      tags: [Endpoints]
+      summary: Get an endpoint
+      responses:
+        '200':
+          description: Endpoint
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Endpoint' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: updateEndpoint
+      tags: [Endpoints]
+      summary: Change replicas or access
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                replicas: { type: integer, minimum: 1, maximum: 8 }
+                access: { type: string, enum: [key, public] }
+      responses:
+        '200':
+          description: Endpoint
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Endpoint' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteEndpoint
+      tags: [Endpoints]
+      summary: Delete an endpoint
+      description: Removes the endpoint, its URL and its keys for good, and frees its GPUs.
+      responses:
+        '204': { description: Deleted }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/endpoints/{endpoint_id}/stop:
+    post:
+      operationId: stopEndpoint
+      tags: [Endpoints]
+      summary: Stop an endpoint
+      description: Stops the replicas and frees the GPUs. The URL answers 503 endpoint_stopped until it is started.
+      parameters:
+        - $ref: '#/components/parameters/EndpointID'
+        - $ref: '#/components/parameters/OrganizationHeader'
+      responses:
+        '200':
+          description: Endpoint
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Endpoint' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/endpoints/{endpoint_id}/start:
+    post:
+      operationId: startEndpoint
+      tags: [Endpoints]
+      summary: Start a stopped endpoint
+      parameters:
+        - $ref: '#/components/parameters/EndpointID'
+        - $ref: '#/components/parameters/OrganizationHeader'
+      responses:
+        '200':
+          description: Endpoint
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Endpoint' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/endpoints/{endpoint_id}/try:
+    post:
+      operationId: tryEndpoint
+      tags: [Endpoints]
+      summary: Try an endpoint
+      description: >-
+        Sends a short chat through the Bonya API, as the console's try box
+        does, with no endpoint key. Answers are capped at 512 tokens. With
+        stream true the answer is server-sent events: data lines of
+        {"delta": "text"}, then {"done": true} or {"error": "..."}; a stream
+        without done failed. To use the model, call the endpoint URL instead.
+      parameters:
+        - $ref: '#/components/parameters/EndpointID'
+        - $ref: '#/components/parameters/OrganizationHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [messages]
+              properties:
+                messages:
+                  type: array
+                  description: Alternating user and assistant messages, ending on user.
+                  items: { $ref: '#/components/schemas/EndpointTryMessage' }
+                stream: { type: boolean, default: false }
+      responses:
+        '200':
+          description: The answer, or an event stream
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  answer: { type: string }
+            text/event-stream:
+              schema: { type: string }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/endpoints/{endpoint_id}/replicas:
+    get:
+      operationId: listEndpointReplicas
+      tags: [Endpoints]
+      summary: List replicas
+      parameters:
+        - $ref: '#/components/parameters/EndpointID'
+        - $ref: '#/components/parameters/OrganizationHeader'
+      responses:
+        '200':
+          description: Replicas
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  replicas:
+                    type: array
+                    items: { $ref: '#/components/schemas/EndpointReplica' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/endpoints/{endpoint_id}/replicas/{replica_id}/logs:
+    get:
+      operationId: getEndpointReplicaLogs
+      tags: [Endpoints]
+      summary: Read a replica's log
+      parameters:
+        - $ref: '#/components/parameters/EndpointID'
+        - $ref: '#/components/parameters/EndpointReplicaID'
+        - $ref: '#/components/parameters/OrganizationHeader'
+      responses:
+        '200':
+          description: Log
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  log: { type: string }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/endpoints/{endpoint_id}/replicas/{replica_id}/metrics:
+    get:
+      operationId: getEndpointReplicaMetrics
+      tags: [Endpoints]
+      summary: Read a replica's load
+      parameters:
+        - $ref: '#/components/parameters/EndpointID'
+        - $ref: '#/components/parameters/EndpointReplicaID'
+        - $ref: '#/components/parameters/OrganizationHeader'
+      responses:
+        '200':
+          description: Metrics
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EndpointReplicaMetrics' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/endpoints/{endpoint_id}/keys:
+    parameters:
+      - $ref: '#/components/parameters/EndpointID'
+      - $ref: '#/components/parameters/OrganizationHeader'
+    get:
+      operationId: listEndpointKeys
+      tags: [Endpoints]
+      summary: List keys
+      description: Keys without their secrets.
+      responses:
+        '200':
+          description: Keys
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  keys:
+                    type: array
+                    items: { $ref: '#/components/schemas/EndpointKey' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createEndpointKey
+      tags: [Endpoints]
+      summary: Create a key
+      description: The secret is returned once. Save it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+      responses:
+        '201':
+          description: Key, with its secret
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EndpointKey' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/endpoints/{endpoint_id}/keys/{key_id}:
+    delete:
+      operationId: revokeEndpointKey
+      tags: [Endpoints]
+      summary: Revoke a key
+      description: Calls with the key get 401 invalid_api_key from then on.
+      parameters:
+        - $ref: '#/components/parameters/EndpointID'
+        - name: key_id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/OrganizationHeader'
+      responses:
+        '204': { description: Revoked }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/job:
     parameters:
       - $ref: '#/components/parameters/OrganizationHeader'
@@ -1812,6 +2180,17 @@ components:
       scheme: bearer
       description: Personal byk_ API key; user-principal, resolved to a tenant by org context.
   parameters:
+    EndpointID:
+      name: endpoint_id
+      in: path
+      required: true
+      description: Endpoint id.
+      schema: { type: string }
+    EndpointReplicaID:
+      name: replica_id
+      in: path
+      required: true
+      schema: { type: string }
     TemplateID:
       name: template_id
       in: path
@@ -1895,6 +2274,139 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
   schemas:
+    EndpointModel:
+      type: object
+      properties:
+        id: { type: string }
+        title: { type: string }
+        description: { type: string }
+        kind: { type: string, description: chat or embedding. }
+        repo: { type: string }
+        revision: { type: string }
+        license: { type: string }
+        weights_bytes: { type: integer }
+        max_context: { type: integer }
+        gpu_type: { type: string }
+        gpu_count: { type: integer }
+    FoundModel:
+      type: object
+      properties:
+        repo: { type: string }
+        downloads: { type: integer }
+        gated: { type: boolean, description: Needs a Hugging Face token (hf_secret_id). }
+        licensed: { type: boolean, description: Its license is on the permissive list. }
+    EndpointSetupFit:
+      type: object
+      properties:
+        id: { type: string, description: 'The GPUs of one replica, for example a10x2.' }
+        name: { type: string }
+        gpu_type: { type: string }
+        gpu_count: { type: integer }
+        memory_gb: { type: integer }
+        vcpus: { type: integer }
+        ram_gb: { type: integer }
+        fits: { type: boolean, description: The model fits. }
+        available: { type: boolean, description: It can start now. }
+        plan: { type: boolean }
+        reason: { type: string }
+    EndpointModelFit:
+      type: object
+      properties:
+        model_id: { type: string, description: Set when the repository is a library model. }
+        repo: { type: string }
+        revision: { type: string }
+        kind: { type: string }
+        license: { type: string }
+        license_confirm_required: { type: boolean, description: 'Send accept_license true on create to confirm you may deploy this model.' }
+        weights_bytes: { type: integer }
+        max_context: { type: integer }
+        architecture: { type: string }
+        setup: { type: string, description: The setup used when create names none. }
+        setups:
+          type: array
+          items: { $ref: '#/components/schemas/EndpointSetupFit' }
+        notes:
+          type: array
+          items: { type: string }
+    EndpointKey:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        hint: { type: string, description: The start of the key, to tell keys apart. }
+        created_at: { type: string, format: date-time }
+        secret: { type: string, description: 'The bep_ key itself. Returned once, by the call that created it.' }
+    Endpoint:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string, description: Part of the URL, and the model name to send to it. }
+        url: { type: string, description: 'The OpenAI-compatible base URL, for example https://my-llm-abc123.run.bonya.ai/v1.' }
+        state: { type: string, description: 'active or stopped.' }
+        status: { type: string, description: 'Health, for example creating, ready, failing or stopped.' }
+        access: { type: string, enum: [key, public] }
+        kind: { type: string }
+        model_id: { type: string }
+        repo: { type: string }
+        revision: { type: string }
+        license: { type: string }
+        license_accepted_at: { type: string, format: date-time }
+        max_context: { type: integer }
+        gpu_type: { type: string }
+        gpu_count: { type: integer }
+        replicas: { type: integer }
+        ready_replicas: { type: integer }
+        last_error: { type: string }
+        hf_secret_id: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    EndpointCreate:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string, description: 'Lowercase letters, digits and hyphens. Part of the URL.' }
+        model_id: { type: string, description: A library model. Set this or repo. }
+        repo: { type: string, description: A Hugging Face repository. Set this or model_id. }
+        revision: { type: string }
+        hf_secret_id: { type: string, description: A secret holding a Hugging Face token, for gated models. }
+        setup: { type: string, description: 'GPUs of one replica, for example a10x2. Default: the smallest that fits.' }
+        max_context: { type: integer }
+        replicas: { type: integer, minimum: 1, maximum: 8, description: Default 1. }
+        access: { type: string, enum: [key, public], default: key }
+        accept_license: { type: boolean, description: Confirms you may deploy a model whose license is not on the permissive list. }
+    EndpointWithKey:
+      allOf:
+        - $ref: '#/components/schemas/Endpoint'
+        - type: object
+          properties:
+            key: { $ref: '#/components/schemas/EndpointKey' }
+    EndpointReplica:
+      type: object
+      properties:
+        id: { type: string }
+        state: { type: string }
+        sandbox_id: { type: string }
+        step: { type: string, description: What it is doing, such as loading the model. }
+        created_at: { type: string, format: date-time }
+        ready_at: { type: string, format: date-time }
+    EndpointReplicaMetrics:
+      type: object
+      properties:
+        running: { type: number }
+        waiting: { type: number }
+        cache_usage: { type: number }
+        prompt_tokens: { type: number }
+        generated_tokens: { type: number }
+        requests: { type: number }
+        first_token_mean_ms: { type: number }
+        request_mean_ms: { type: number }
+    EndpointTryMessage:
+      type: object
+      required: [role, content]
+      properties:
+        role: { type: string, enum: [user, assistant] }
+        content: { type: string }
     OrganizationUsageResponse:
       type: object
       required: [usage, credit]
@@ -2169,6 +2681,39 @@ components:
       properties:
         type: { type: string }
         count: { type: integer, minimum: 1 }
+    GpuChoice:
+      type: object
+      required: [type, count, name, memory_gb, vcpus, ram_gb, available, plan]
+      properties:
+        type: { type: string }
+        count: { type: integer }
+        name: { type: string }
+        memory_gb: { type: integer, description: GPU memory per card. }
+        vcpus: { type: integer, description: The machine's, which a GPU sandbox has to itself. }
+        ram_gb: { type: integer }
+        available: { type: boolean, description: It can start now. }
+        plan: { type: boolean, description: Not included in the organization's plan. }
+        reason: { type: string, description: Why it is not available. }
+    SandboxKindSummary:
+      type: object
+      required: [states, running_vcpus, running_gpus]
+      properties:
+        states:
+          type: object
+          additionalProperties: { type: integer }
+        running_vcpus: { type: integer }
+        running_gpus: { type: integer }
+    SandboxSummary:
+      type: object
+      required: [sandboxes, gpu_pods, limits_usage]
+      properties:
+        sandboxes: { $ref: '#/components/schemas/SandboxKindSummary' }
+        gpu_pods: { $ref: '#/components/schemas/SandboxKindSummary' }
+        limits_usage:
+          type: object
+          properties:
+            running_sandboxes: { type: integer }
+            gpus: { type: integer }
     Sandbox:
       type: object
       required: [id, name, organization_id, template_version, state, generation, vcpus, memory_mib, user_layer_bytes, created_at, network, network_revision, network_applied_revision]
@@ -2196,6 +2741,9 @@ components:
           description: Revision the node is known to enforce; below network_revision until a change is applied.
         image: { $ref: '#/components/schemas/ImageRef' }
         gpu: { $ref: '#/components/schemas/GpuRequest' }
+        provisioning:
+          type: boolean
+          description: A GPU sandbox is still waiting for a machine.
         exec_capability_jws:
           type: string
           description: Exec capability token, present on responses that carry one.

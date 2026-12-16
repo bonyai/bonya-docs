@@ -3,7 +3,7 @@ title: Tools
 description: Tools exposed by the Bonya MCP server
 ---
 
-The server registers 63 tools across 12 groups. Every tool takes and returns plain JSON — ids, not objects, are how you chain calls together (e.g. `sandbox_create` → its `sandbox_id` → `sandbox_exec`).
+The server registers 82 tools across 13 groups. Every tool takes and returns plain JSON — ids, not objects, are how you chain calls together (e.g. `sandbox_create` → its `sandbox_id` → `sandbox_exec`).
 
 <Note>
 Results are returned as pretty-printed JSON text. Errors are returned as MCP tool errors (`isError: true`) formatted as `Bonya API error <status> (<code>): <detail>`, using the `code`/`detail` fields from the API's RFC 9457 problem+json error body.
@@ -32,7 +32,7 @@ Create a new sandbox (an isolated cloud compute environment) from a template. By
 
 ### `sandbox_list`
 
-List sandboxes, optionally filtered by state. Paginated.
+List sandboxes, optionally filtered by state or by whether they have GPUs. Paginated. Each sandbox with GPUs shows a 'gpu' field.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -40,6 +40,7 @@ List sandboxes, optionally filtered by state. Paginated.
 | `page_token` | string | no | Pagination token from a previous response. |
 | `states` | `creating` \| `running` \| `warm` \| `cooling` \| `cold` \| `waking` \| `deleting` \| `failed` \| `lost`[] | no | Filter to these states. Deleted sandboxes are not listed. |
 | `include_disposable` | boolean | no | Include disposable (job-created) sandboxes in the listing. |
+| `gpu` | boolean | no | true: only GPU sandboxes. false: only sandboxes without GPUs. Omit for both. |
 
 ### `sandbox_get`
 
@@ -48,6 +49,12 @@ Fetch the current state of a single sandbox by id.
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `sandbox_id` | string | yes | The sandbox id (e.g. as returned by sandbox_create or sandbox_list). |
+
+### `sandbox_summary`
+
+Counts of the organization's sandboxes by kind, with GPU sandboxes (gpu_pods) and how much of the organization's limits are used (limits_usage). Use it before creating a GPU sandbox or an endpoint to see whether the GPU limit has room.
+
+_No parameters._
 
 ### `sandbox_delete`
 
@@ -91,7 +98,7 @@ Replace the network egress policy of a running sandbox (open, allowlist of domai
 
 ### `sandbox_gpu_options`
 
-List the GPU type/count combinations currently available for GPU sandboxes (the 'gpu' parameter of sandbox_create, which also needs an 'image'). An empty list means no GPU capacity is configured.
+List the GPU type/count combinations for GPU sandboxes (the 'gpu' parameter of sandbox_create, which also needs an 'image'). 'gpu_options' are those that can start now; 'gpu_choices' lists every combination with its name, memory, and whether it is available (with the reason if not). An empty 'gpu_options' means no GPU can start now.
 
 _No parameters._
 
@@ -343,6 +350,174 @@ Revoke an access grant so its token stops working.
 | `sandbox_id` | string | yes | The sandbox id. |
 | `preview_id` | string | yes | The preview id (e.g. pv-...). |
 | `grant_id` | string | yes | The grant id. |
+
+## Inference endpoints
+
+Serve a model on GPUs at its own OpenAI-compatible HTTPS URL. Endpoints are addressed by name or id. They are available only where the service has endpoints enabled; otherwise these tools report that endpoints are not enabled. See [Endpoints](/concepts/endpoints).
+
+### `endpoint_model_list`
+
+List the tested models in the Bonya library that an inference endpoint can serve, with the GPUs each needs. Pass an 'id' as endpoint_create's model_id. To use another Hugging Face model, see endpoint_model_search and endpoint_model_check.
+
+_No parameters._
+
+### `endpoint_model_search`
+
+Search Hugging Face for models an endpoint could serve. Each result says whether its license is allowed (licensed) and whether it is gated. Run endpoint_model_check on a result before creating an endpoint from it.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `query` | string | yes | A model name or part of one, e.g. qwen3. |
+
+### `endpoint_model_check`
+
+Check a Hugging Face repository: whether an endpoint can serve it, and on which GPU setups (with context length and whether each can start now). Use a setup's 'id' as endpoint_create's setup. The 'setups' marked fits and available can start now.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `repo` | string | yes | The repository, e.g. Qwen/Qwen3-8B. |
+| `revision` | string | no | A branch, tag or commit. Default: the main branch. |
+| `hf_secret_id` | string | no | Id of a secret holding a Hugging Face token, for a gated or private repository (see secret_list). |
+
+### `endpoint_list`
+
+List inference endpoints: a model served on GPUs at its own HTTPS URL, with an OpenAI-compatible API. Each has a status, its URL, how many replicas are ready and who may call it.
+
+_No parameters._
+
+### `endpoint_create`
+
+Create an inference endpoint that serves a model on GPUs, billed while it runs. Give exactly one of model_id (a library model, see endpoint_model_list) or repo (a Hugging Face repository, check it first with endpoint_model_check). With access 'key' (default) the answer includes the endpoint's first key: its 'secret' is shown only in this response, so tell the user to save it. Loading a model takes a few minutes: poll endpoint_get until ready_replicas is at least 1.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | Part of the URL: lowercase letters, digits and hyphens, 2-40 characters, starting with a letter. Unique in the organization. |
+| `model_id` | string | no | A library model id (endpoint_model_list). |
+| `repo` | string | no | A Hugging Face repository, e.g. Qwen/Qwen3-8B. |
+| `revision` | string | no | The repository revision. Default: its main branch. |
+| `hf_secret_id` | string | no | Id of a secret holding a Hugging Face token, for gated models. |
+| `setup` | string | no | One replica's GPUs, e.g. a10x2 (from endpoint_model_check). Default: the smallest that fits. |
+| `max_context` | integer | no | Context length in tokens. Default: worked out from the model and GPUs. |
+| `replicas` | integer | no | How many copies of the model to run. Default 1. |
+| `access` | `key` \| `public` | no | 'key' (default): callers need an endpoint key. 'public': anyone with the URL can call it. |
+| `idempotency_key` | string | no | Makes a retry safe: repeating the call with the same key returns the first endpoint (without its key secret) instead of creating a second one. Use the same value when retrying a call that timed out. |
+
+### `endpoint_get`
+
+Get an endpoint: status, URL, model, GPUs, ready replicas and any last error. The 'url' is the OpenAI-compatible base URL (add /chat/completions); the model name to send is the endpoint's name.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `endpoint` | string | yes | The endpoint's name (e.g. my-llm) or id. Use endpoint_list to see them. |
+
+### `endpoint_update`
+
+Change how many replicas an endpoint runs, or who may call it. Set at least one of replicas and access.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `endpoint` | string | yes | The endpoint's name (e.g. my-llm) or id. Use endpoint_list to see them. |
+| `replicas` | integer | no | How many copies of the model to run. |
+| `access` | `key` \| `public` | no | Who may call it. |
+
+### `endpoint_stop`
+
+Stop an endpoint's replicas and free its GPUs. It keeps its URL, keys and settings; calls to the URL fail with endpoint_stopped until endpoint_start. Stopped endpoints are not woken by traffic.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `endpoint` | string | yes | The endpoint's name (e.g. my-llm) or id. Use endpoint_list to see them. |
+
+### `endpoint_start`
+
+Start a stopped endpoint's replicas again. Loading the model takes a few minutes: poll endpoint_get until ready_replicas is at least 1.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `endpoint` | string | yes | The endpoint's name (e.g. my-llm) or id. Use endpoint_list to see them. |
+
+### `endpoint_delete`
+
+DESTRUCTIVE. Permanently delete an endpoint, its URL and all its keys. Callers using it stop working. This cannot be undone: ask the user first unless they clearly asked for it. To only free the GPUs, use endpoint_stop.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `endpoint` | string | yes | The endpoint's name (e.g. my-llm) or id. Use endpoint_list to see them. |
+
+### `endpoint_try`
+
+Send a short chat to a ready endpoint through the Bonya API, with your Bonya API key and no endpoint key. For checking that an endpoint works: answers are capped at 512 tokens. To use the model for real, call it with endpoint_chat.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `endpoint` | string | yes | The endpoint's name (e.g. my-llm) or id. Use endpoint_list to see them. |
+| `messages` | object[] | yes | The conversation so far. Roles must alternate user/assistant and the last one must be 'user'. |
+
+### `endpoint_chat`
+
+Ask a model served by an endpoint, by calling the endpoint's own HTTPS URL (OpenAI-compatible), as an application would. Returns the answer and token usage. For an endpoint with 'key' access, pass its key as 'key', or set BONYA_ENDPOINT_KEY in the server's environment; a public endpoint needs none. The model must be ready (endpoint_get shows ready_replicas). The conversation is not stored: send earlier turns in 'history'.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `endpoint` | string | yes | The endpoint's name (e.g. my-llm) or id. Use endpoint_list to see them. |
+| `prompt` | string | yes | What to ask. |
+| `system` | string | no | Instructions for the model, such as a role or a language. |
+| `history` | object[] | no | Earlier turns, oldest first, to continue a conversation. Roles alternate, starting with 'user'. |
+| `key` | string | no | The endpoint key (starts with bep_). Default: the BONYA_ENDPOINT_KEY environment variable. |
+| `max_tokens` | integer | no | Longest answer, in tokens. Default: the model's. |
+| `temperature` | number | no | Randomness, 0 to 2. |
+
+### `endpoint_replica_list`
+
+List the replicas (running copies of the model) of an endpoint, with their state and loading step.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `endpoint` | string | yes | The endpoint's name (e.g. my-llm) or id. Use endpoint_list to see them. |
+
+### `endpoint_replica_logs`
+
+Read a replica's model-server log. Use it to see why a model is slow to load or an endpoint is failing.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `endpoint` | string | yes | The endpoint's name (e.g. my-llm) or id. Use endpoint_list to see them. |
+| `replica_id` | string | yes | The replica id (see endpoint_replica_list). |
+
+### `endpoint_replica_metrics`
+
+Read a replica's load: requests running and waiting, cache use, tokens processed and generated, and mean latency.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `endpoint` | string | yes | The endpoint's name (e.g. my-llm) or id. Use endpoint_list to see them. |
+| `replica_id` | string | yes | The replica id (see endpoint_replica_list). |
+
+### `endpoint_key_list`
+
+List the keys that can call an endpoint's URL. Secrets are never returned: only a name and a hint.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `endpoint` | string | yes | The endpoint's name (e.g. my-llm) or id. Use endpoint_list to see them. |
+
+### `endpoint_key_create`
+
+Create a key (bep_...) that can call an endpoint's URL. Its 'secret' is shown only in this response: tell the user to save it, and never write it to a file or log. Pass it to endpoint_chat as 'key'.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `endpoint` | string | yes | The endpoint's name (e.g. my-llm) or id. Use endpoint_list to see them. |
+| `name` | string | yes | What the key is for, e.g. ci or my-app. |
+
+### `endpoint_key_revoke`
+
+DESTRUCTIVE. Revoke a key at once: callers using it are refused. This cannot be undone. Ask the user first unless they clearly asked for it.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `endpoint` | string | yes | The endpoint's name (e.g. my-llm) or id. Use endpoint_list to see them. |
+| `key_id` | string | yes | The key id (see endpoint_key_list). |
 
 ## Jobs
 

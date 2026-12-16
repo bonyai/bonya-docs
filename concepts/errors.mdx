@@ -64,6 +64,8 @@ Branch your error handling on `code`, not on `status` or `title`. `code` is the 
 | `upstream_unavailable` | 503 | A backing service is unavailable. Retry. |
 | `internal` | 500 | An unexpected server error. |
 
+Calls to an [endpoint's URL](/concepts/endpoints#errors-from-the-url) answer in the OpenAI error shape, with their own codes such as `invalid_api_key` and `endpoint_stopped`, not in this format.
+
 This table lists the stable codes. The exact status can vary by endpoint, so branch on `code`.
 
 <Note>

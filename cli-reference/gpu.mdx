@@ -1,0 +1,46 @@
+---
+title: gpu
+description: Create and list GPU sandboxes
+---
+
+## `bonya gpu`
+
+<Info>Alias: `gpus`</Info>
+
+A GPU sandbox (a GPU pod) is a sandbox with GPUs. It runs a container image of your choice on a GPU machine of its own. See [Sandboxes](/concepts/sandboxes#gpus).
+
+```shell
+bonya gpu                                   # the GPU machines, and which can start now
+bonya gpu create                            # pick the GPUs and an image, step by step
+bonya gpu create train --type a10 --image pytorch/pytorch:latest
+bonya gpu create big --type a100:4 --image vllm/vllm-openai:latest
+bonya gpu list                              # your GPU sandboxes, and the GPUs in use
+```
+
+`bonya gpu` lists every GPU machine with whether it can start now and, when it cannot, why. The `GPU` value it prints is what `--type` takes.
+
+## `create`
+
+```shell
+bonya gpu create [name] [--type TYPE[:COUNT]] [--image IMAGE]
+```
+
+| Flag | Description |
+| --- | --- |
+| `--type` | GPUs as `TYPE` or `TYPE:COUNT`, such as `a10` or `a100:4`. |
+| `--image` | A public container image to run, such as `pytorch/pytorch:latest`. A GPU sandbox needs an image. |
+| `--idempotency-key` | Makes a retry safe. |
+
+On a terminal with no flags, `create` asks for the GPUs and the image. A new GPU machine can take a few minutes to start.
+
+`bonya create --image IMAGE --gpu TYPE[:COUNT]` does the same from the ordinary create command.
+
+A GPU sandbox is a sandbox like any other, so [`console`](/cli-reference/console), [`exec`](/cli-reference/sandboxes), [`fs`](/cli-reference/fs), [`preview`](/cli-reference/preview) and `delete` all work on it. If your plan's GPU limit is reached or no machine is free, the error says so.
+
+## `list`
+
+```shell
+bonya gpu list
+```
+
+Lists your GPU sandboxes and how many GPUs are in use. The same list is available as `bonya list --gpu`.

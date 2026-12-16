@@ -10,7 +10,7 @@ This page covers the **Sandboxes** command group: `list`, `get`, `delete`, and `
 <Info>Aliases: `ls`, `l`</Info>
 
 ```shell
-bonya list [--state running,warm] [--name web] [--limit 20]
+bonya list [--state running,warm] [--name web] [--limit 20] [--gpu | --no-gpu]
 ```
 
 | Flag | Default | Description |
@@ -18,6 +18,8 @@ bonya list [--state running,warm] [--name web] [--limit 20]
 | `--state` | (all) | Comma-separated state filter. Valid values: `creating`, `running`, `cooling`, `warm`, `cold`, `waking`, `failed`, `deleting`, `lost`. |
 | `--name` | (all) | Only list sandboxes with this exact (case-sensitive) name. |
 | `--limit` | `0` (unlimited) | Maximum number of sandboxes to return. |
+| `--gpu` | off | Only list GPU sandboxes. A `GPU` column then shows their GPUs. |
+| `--no-gpu` | off | Only list sandboxes without GPUs. |
 
 ```console
 $ bonya list

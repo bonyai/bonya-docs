@@ -3,7 +3,7 @@ title: Overview
 description: What the bonya CLI is, how to install it, and how it resolves sandboxes and config
 ---
 
-`bonya` is the command-line client for the Bonya Compute API — create sandboxes, get a shell in one, move files in and out, and publish preview URLs. It is a thin wrapper around the Go SDK: every command builds an SDK client and calls straight into it.
+`bonya` is the command-line client for the Bonya Compute API — create sandboxes (including GPU sandboxes), serve and chat with models, get a shell in a sandbox, move files in and out, and publish preview URLs. It is a thin wrapper around the Go SDK: every command builds an SDK client and calls straight into it.
 
 <CodeGroup>
 ```shell Shell
@@ -36,6 +36,9 @@ Both work on macOS and Linux. Every command supports `-h`/`--help`, and `bonya -
   </Card>
   <Card title="Sandboxes" icon="server" href="/cli-reference/sandboxes">
     `list`, `get`, `delete`, `exec`, `job`, `schedule`, `template`
+  </Card>
+  <Card title="GPUs & models" icon="microchip" href="/cli-reference/endpoint">
+    `gpu`, `endpoint`
   </Card>
   <Card title="Inside a sandbox" icon="terminal" href="/cli-reference/fs">
     `fs`, `session`, `preview`, `snapshot`
