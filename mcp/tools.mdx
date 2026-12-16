@@ -371,7 +371,7 @@ Search Hugging Face for models an endpoint could serve. Each result says whether
 
 ### `endpoint_model_check`
 
-Check a Hugging Face repository: whether an endpoint can serve it, and on which GPU setups (with context length and whether each can start now). Use a setup's 'id' as endpoint_create's setup. The 'setups' marked fits and available can start now.
+Check a Hugging Face repository: whether an endpoint can serve it, and on which GPU setups (with context length and whether each can start now). Use a setup's 'id' as endpoint_create's setup. The 'setups' marked fits and available can start now. If 'license_confirm_required' is true, the model's license is not on the permissive list: creating it needs the user's confirmation (see endpoint_create's accept_license).
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -387,7 +387,7 @@ _No parameters._
 
 ### `endpoint_create`
 
-Create an inference endpoint that serves a model on GPUs, billed while it runs. Give exactly one of model_id (a library model, see endpoint_model_list) or repo (a Hugging Face repository, check it first with endpoint_model_check). With access 'key' (default) the answer includes the endpoint's first key: its 'secret' is shown only in this response, so tell the user to save it. Loading a model takes a few minutes: poll endpoint_get until ready_replicas is at least 1.
+Create an inference endpoint that serves a model on GPUs, billed while it runs. Give exactly one of model_id (a library model, see endpoint_model_list) or repo (a Hugging Face repository, check it first with endpoint_model_check). With access 'key' (default) the answer includes the endpoint's first key: its 'secret' is shown only in this response, so tell the user to save it. Loading a model takes a few minutes: poll endpoint_get until ready_replicas is at least 1. Only a model whose endpoint_model_check says license_confirm_required needs accept_license; without it, creating that model fails and the error names its license.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -400,6 +400,7 @@ Create an inference endpoint that serves a model on GPUs, billed while it runs. 
 | `max_context` | integer | no | Context length in tokens. Default: worked out from the model and GPUs. |
 | `replicas` | integer | no | How many copies of the model to run. Default 1. |
 | `access` | `key` \| `public` | no | 'key' (default): callers need an endpoint key. 'public': anyone with the URL can call it. |
+| `accept_license` | boolean | no | Only for a model whose endpoint_model_check reports license_confirm_required: confirms the user has the right to deploy it under its license. Set it to true only after telling the user the license and getting their yes; never on your own. Leave it out for other models. |
 | `idempotency_key` | string | no | Makes a retry safe: repeating the call with the same key returns the first endpoint (without its key secret) instead of creating a second one. Use the same value when retrying a call that timed out. |
 
 ### `endpoint_get`

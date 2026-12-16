@@ -34,9 +34,12 @@ bonya endpoint create [name] [--model MODEL_ID | --repo OWNER/NAME] [--setup a10
 | `--max-context` | worked out | Context length in tokens. |
 | `--access` | `key` | Who can call it: `key` or `public`. |
 | `--wait` | off | Return only once the endpoint is ready. |
+| `--accept-license` | off | Confirm you have the right to deploy a model whose license is not on the permissive list. Other models never need it. |
 | `--idempotency-key` | generated | Makes a retry safe. |
 
 With no arguments on a terminal, `create` walks you through the model, the GPUs and the access, then offers to chat. With key access it prints the first key **once**: save it.
+
+For a model whose license needs confirming, the terminal asks whether you have the right to deploy it. In scripts, pass `--accept-license`; without it, the create fails and says to.
 
 Loading a model takes a few minutes. Without `--wait`, `create` returns at once and `bonya endpoint get` shows when a replica is ready.
 

@@ -80,9 +80,41 @@ A check reports the model's size, its context length, and which **setups** hold 
 
 Gated or private repositories need a Hugging Face token stored as a [secret](/concepts/secrets): pass its id as `hf_secret_id`.
 
-<Note>
-A model whose license is not on the permissive list reports `license_confirm_required`. Creating it then needs `accept_license: true` in the REST request, to confirm you may deploy it. The SDKs, CLI and MCP do not set this yet.
-</Note>
+### Licenses
+
+Models on the permissive list (Apache 2.0, BSD and similar) need nothing extra. For any other model, including one with no stated license, the check reports `license_confirm_required: true`, and creating an endpoint from it needs `accept_license: true`, confirming you have the right to deploy it. Without it the create fails with a validation error that names the license. Only those models need it: leave it out for the rest.
+
+<CodeGroup>
+```shell CLI
+# On a terminal the CLI asks. Elsewhere:
+bonya endpoint create my-llm --repo acme/model --accept-license
+```
+
+```ts TypeScript
+const fit = await client.checkEndpointModel("acme/model");
+if (fit.licenseConfirmRequired) console.log(`License: ${fit.license}`);
+await client.createEndpoint({ name: "my-llm", repo: "acme/model", acceptLicense: true });
+```
+
+```python Python
+fit = client.check_endpoint_model("acme/model")
+if fit.license_confirm_required:
+    print("License:", fit.license)
+client.create_endpoint("my-llm", repo="acme/model", accept_license=True)
+```
+
+```go Go
+fit, err := client.CheckEndpointModel(ctx, "acme/model", "", "")
+// fit.LicenseConfirmRequired, fit.License
+ep, key, err := client.CreateEndpoint(ctx, bonya.CreateEndpointOptions{
+	Name: "my-llm", Repo: "acme/model", AcceptLicense: true,
+})
+```
+</CodeGroup>
+
+**MCP:** `endpoint_create` takes `accept_license`. The tool tells the assistant to set it only after you have agreed to the license.
+
+Confirming a license is your decision, so do it deliberately: read the model's license first.
 
 ## Creating an endpoint
 

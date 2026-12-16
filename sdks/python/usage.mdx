@@ -307,6 +307,10 @@ fit = client.check_endpoint_model("Qwen/Qwen3-8B")
 endpoint, key = client.create_endpoint("my-llm", repo="Qwen/Qwen3-8B", setup=fit.setup)
 ```
 
+A model whose license is not on the permissive list needs you to confirm you may deploy it:
+`fit.license_confirm_required` is true, and you pass `accept_license=True` to `create_endpoint`.
+Other models need nothing; without it, creating one of those raises `InvalidRequestError` naming the license.
+
 Stop it to free the GPUs (the URL and keys stay), start it again, or delete it:
 
 ```python

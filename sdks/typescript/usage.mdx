@@ -312,6 +312,10 @@ const { endpoint, key } = await client.createEndpoint({
 });
 console.log("save this key now:", key?.secret); // shown once
 
+// A model whose license is not on the permissive list needs you to confirm you may deploy it:
+// `fit.licenseConfirmRequired` is true, and you pass `acceptLicense: true` to `createEndpoint`.
+// Other models need nothing.
+
 const ready = await client.waitForEndpoint(endpoint.id, { timeout: 1800 });
 console.log(ready.url, ready.readyReplicas);
 ```
