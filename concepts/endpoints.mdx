@@ -202,11 +202,11 @@ Calls to the endpoint URL answer in the OpenAI error shape, not problem+json:
 | `endpoint_stopped` | 503 | The endpoint is stopped. Start it. | No |
 | `endpoint_not_ready` | 503 | No replica is ready yet (still loading). | Yes |
 | `endpoint_unavailable` | 503 | The endpoint cannot take the request now. | Yes |
-| `too_many_requests` | 429 | The endpoint is busy. Honor `Retry-After`. | Yes |
-| `replica_failed` | 503 | A replica failed while serving the request. | No |
-| `request_too_large` | 413 | The request is larger than the endpoint accepts. | No |
+| `too_many_requests` | 503 | Too many requests are open on this endpoint. Try again shortly. | Yes |
+| `replica_failed` | 502 | The replica stopped before it answered. | No |
+| `request_too_large` | 413 | The request is larger than 32 MiB. | No |
 
-Retry only the codes marked "Yes", which are the ones where the request never reached the model, or when the connection was refused. Retrying anything else can run an expensive generation twice. The SDKs follow this rule.
+Every `503` carries `Retry-After: 5`. Retry only the codes marked "Yes", which are the ones where the request never reached the model, or when the connection was refused. Retrying anything else can run an expensive generation twice. The SDKs follow this rule.
 
 ## Related
 
