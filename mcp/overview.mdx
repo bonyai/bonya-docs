@@ -3,7 +3,7 @@ title: Overview
 description: Manage Bonya sandboxes from any MCP client
 ---
 
-`@bonya-ai/bonya-mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server for the Bonya Compute REST API. It lets any MCP client — Claude Desktop, Claude Code, Cursor, and others — create and manage **sandboxes**, run commands, work with files, manage long-lived background **sessions**, create **preview** URLs, and run one-off or scheduled **jobs**, all through tool calls instead of raw HTTP.
+`@bonya-ai/bonya-mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server for the Bonya Compute REST API. It lets any MCP client — Claude Desktop, Claude Code, Cursor, and others — create and manage **sandboxes**, run commands, work with files, manage long-lived background **sessions**, create **preview** URLs, serve models at **inference endpoints**, and run one-off or scheduled **jobs**, all through tool calls instead of raw HTTP.
 
 <Note>
 The server is self-contained: it talks to the Bonya Compute REST API directly and does not depend on the `@bonya-ai/bonya` or `bonya` SDKs. It covers the same public API as the [API reference](/api-reference).
@@ -11,7 +11,7 @@ The server is self-contained: it talks to the Bonya Compute REST API directly an
 
 ## Tool groups
 
-The server registers 63 tools across these groups:
+The server registers 82 tools across these groups:
 
 <CardGroup cols={2}>
   <Card title="Sandboxes" icon="cube">
@@ -25,6 +25,9 @@ The server registers 63 tools across these groups:
   </Card>
   <Card title="Previews" icon="link">
     Publish a port at an HTTPS URL, with private (grant token) or public access.
+  </Card>
+  <Card title="Inference endpoints" icon="brain">
+    Serve a model on GPUs at its own OpenAI-compatible URL, with keys, replicas, logs, and a chat tool that calls the real URL.
   </Card>
   <Card title="Snapshots" icon="camera">
     Capture a sandbox's disk state and restore it into a new sandbox.
@@ -45,7 +48,7 @@ The server registers 63 tools across these groups:
     Install the server and connect it to your MCP client.
   </Card>
   <Card title="Tools" icon="wrench" href="/mcp/tools">
-    Full reference for all 63 tools, including parameters and return values.
+    Full reference for all 82 tools, including parameters and return values.
   </Card>
 </CardGroup>
 

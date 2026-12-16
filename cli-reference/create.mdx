@@ -45,5 +45,7 @@ Open a shell with:
 On an interactive terminal, `create` offers to open a console right away. That offer is skipped, and the hint above is printed instead, under `--json`, `--no-input`, or any non-interactive session.
 
 <Note>
-The CLI creates sandboxes from the default template, an image, or a snapshot. To create from a saved template, or to request a GPU, set a network policy or inject secret sets, use the [SDKs](/sdks/typescript/usage) or the [REST API](/api-reference).
+The CLI creates sandboxes from the default template, an image, or a snapshot. To create from a saved template, set a network policy or inject secret sets, use the [SDKs](/sdks/typescript/usage) or the [REST API](/api-reference).
+
+For a GPU sandbox, add `--gpu TYPE[:COUNT]` (it needs `--image`), or use [`bonya gpu create`](/cli-reference/gpu), which asks for the GPUs and the image. For example: `bonya create train --image pytorch/pytorch:latest --gpu a10`.
 </Note>

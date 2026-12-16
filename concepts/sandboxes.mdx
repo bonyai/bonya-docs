@@ -210,7 +210,44 @@ In `allowlist` mode the policy lists `allow` rules, each either a `domain` or a 
 
 ## GPUs
 
-List the GPU types and counts available to your organization with `GET /v1/sandbox/gpu-options` (`sandbox_gpu_options` over MCP, `listGpuOptions()` in the SDKs). An empty list means no GPU capacity is available. A GPU sandbox needs an `image` or an image template, and is subject to your organization's GPU limit.
+A **GPU sandbox** (a GPU pod) is a sandbox with GPUs. It runs a container image of your choice on a GPU machine of its own, and works like any other sandbox: exec, files, previews, snapshots and delete.
+
+Ask what can start with `GET /v1/sandbox/gpu-options` (`sandbox_gpu_options` over MCP, `gpuOptions()` / `gpu_options()` / `GPUOptions()` in the SDKs, `bonya gpu` in the CLI). It returns two lists:
+
+- `gpu_options`: the type and count combinations that can start now. An empty list means no GPU capacity is available.
+- `gpu_choices`: every GPU machine, with its GPU memory, vCPUs and RAM, whether it is `available`, whether it is outside your plan (`plan`), and a `reason` when it is not available.
+
+<CodeGroup>
+```shell CLI
+bonya gpu create train --type a10 --image pytorch/pytorch:latest
+```
+
+```ts TypeScript
+const options = await client.gpuOptions();
+const pod = await client.createSandbox({
+  image: "pytorch/pytorch:latest", // a GPU sandbox needs an image
+  gpu: options.choices.find((c) => c.available)!.gpu,
+});
+```
+
+```python Python
+options = client.gpu_options()
+pod = client.create_sandbox(image="pytorch/pytorch:latest", gpu=GpuRequest("a10", 1))
+```
+
+```go Go
+pod, err := client.Create(ctx, bonya.CreateOptions{
+	Image: "pytorch/pytorch:latest",
+	GPU:   &bonya.GPURequest{Type: "a10", Count: 1},
+})
+```
+</CodeGroup>
+
+A GPU sandbox needs an `image` or an image template, and cannot be combined with `snapshot` or `template_version`. A new GPU machine can take a few minutes to start; until then the sandbox reports `provisioning: true`. It counts against your organization's GPU limit: past it, create fails with `gpu_limit_exceeded` (`429`), and when no machine is free, with `gpu_capacity_unavailable` (`503`).
+
+To see only GPU sandboxes, list with `?gpu=true` (`gpu=false` for the others). `GET /v1/sandbox/summary` counts sandboxes and GPU sandboxes by state, with the GPUs running and what counts against your plan's limits (`limits_usage`), without listing anything (`sandbox_summary` over MCP).
+
+To serve a model rather than run your own code, use an [endpoint](/concepts/endpoints).
 
 ## Related
 
@@ -221,3 +258,4 @@ List the GPU types and counts available to your organization with `GET /v1/sandb
 - [Jobs](/concepts/jobs) — a managed, tracked run of a command or script.
 - [Previews](/concepts/previews) — expose a port running inside a sandbox as an HTTPS URL.
 - [Templates](/concepts/templates) — saved, versioned launch configurations.
+- [Endpoints](/concepts/endpoints) — serve a model on GPUs at its own URL.

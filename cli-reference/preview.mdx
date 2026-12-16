@@ -49,3 +49,16 @@ pv-7bqqhlip54hrli6pgtrbdgz4xi  https://pv-7bqqhlip54hrli6pgtrbdgz4xi.tv.bonya.ai
 ```shell
 bonya preview delete [sandbox] <preview-id>
 ```
+
+## `grant`
+
+A grant lets another browser open a private preview. Open its one-time `open` URL in that browser.
+
+```shell
+bonya preview grant create [sandbox] [preview-id] [--ttl 8h]
+bonya preview grant list   [sandbox] [preview-id]
+bonya preview grant renew  [sandbox] [preview-id] [grant-id] [--ttl 24h]
+bonya preview grant revoke [sandbox] [preview-id] [grant-id]
+```
+
+Create prints the `open` URL once. A first argument that starts with `pv-` is taken as the preview id, otherwise as the sandbox.

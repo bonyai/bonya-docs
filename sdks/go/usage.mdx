@@ -24,7 +24,10 @@ Every call takes a `context.Context` first and returns an `*Error` on failure (s
 | Save a launch configuration | `client.CreateTemplate(ctx, ...)` / `ListTemplates` / `UpdateTemplate` / `DeleteTemplate` |
 | Pull private images | `client.CreateRegistryConnection(ctx, ...)` |
 | Keep credentials out of code | `client.CreateSecret(ctx, name, value)` / `client.CreateSecretSet(ctx, ...)` |
-| See GPU capacity | `client.ListGPUOptions(ctx)` |
+| See GPU capacity and choices | `client.GPUOptions(ctx)` |
+| Count sandboxes and GPU pods | `client.Summary(ctx)` |
+| Serve a model at a URL | `client.CreateEndpoint(ctx, opts)` |
+| Ask it a question | `client.Inference(ctx, name, key)` then `ai.Ask(ctx, prompt)` |
 | Restrict egress | `sandbox.UpdateNetwork(ctx, policy)` |
 | Switch organization | `client.ListOrganizations(ctx)` / `bonya.WithOrganizationID(id)` |
 
@@ -47,7 +50,7 @@ sandbox, err := client.Create(ctx, bonya.CreateOptions{
 | `Image` | A public container image reference (tag or digest). Cannot be combined with `Snapshot`. |
 | `Snapshot` | Restore from a snapshot id. The new sandbox boots the snapshot's files with fresh processes. |
 | `TemplateID`, `TemplateRevision` | Start from a saved template. Cannot be combined with `Image` or `Snapshot`. |
-| `GPU` | `&bonya.GPURequest{Type, Count}`. Needs `Image` or an image template. See `ListGPUOptions`. |
+| `GPU` | `&bonya.GPURequest{Type, Count}`. Needs `Image` or an image template. See [GPU pods](#gpu-pods). |
 | `Network` | Egress policy: `open`, `allowlist` or `airgap`. |
 | `Env`, `SecretSets` | Environment variables, and secret set **names** to inject. |
 | `IdempotencyKey` | Makes the create safe to repeat. Generated and reused across retries if empty. |
@@ -248,15 +251,169 @@ sandbox, err := client.Create(ctx, bonya.CreateOptions{SecretSets: []string{"app
 
 Values are write-only; the API never returns them. Reference secret sets by **name**.
 
-## GPUs and network
+## Network
 
 ```go
-options, err := client.ListGPUOptions(ctx) // empty: no GPU capacity
 err = sandbox.UpdateNetwork(ctx, bonya.NetworkPolicy{
 	Mode:  "allowlist",
 	Allow: []bonya.NetworkRule{{Domain: "pypi.org"}, {CIDR: "10.0.0.0/8"}},
 })
 ```
+
+## GPU pods
+
+A GPU pod is a sandbox with GPUs. Ask what can start, then request it:
+
+```go
+opts, err := client.GPUOptions(ctx)
+for _, c := range opts.Choices {
+	fmt.Println(c.Name, c.Type, c.Count, c.Available, c.Reason)
+}
+
+pod, err := client.Create(ctx, bonya.CreateOptions{
+	Name:  "train",
+	Image: "pytorch/pytorch:latest", // a GPU pod needs an image
+	GPU:   &bonya.GPURequest{Type: "a10", Count: 1},
+})
+fmt.Println(pod.GPU) // the GPUs it has
+```
+
+List only GPU pods, or only sandboxes without GPUs, and see your totals:
+
+```go
+yes := true
+page, err := client.List(ctx, bonya.ListOptions{GPU: &yes})
+
+summary, err := client.Summary(ctx)
+```
+
+If your GPU limit is reached or no machine is free, `Create` fails with
+`bonya.ErrLimitReached` or `bonya.ErrNoCapacity`
+([Errors](#errors)).
+
+## Inference endpoints
+
+An endpoint serves a model at its own HTTPS URL with an OpenAI-compatible
+API. Pick a model from the library or a Hugging Face repository.
+
+### Create one
+
+```go
+models, err := client.ListEndpointModels(ctx) // the Bonya library
+
+ep, key, err := client.CreateEndpoint(ctx, bonya.CreateEndpointOptions{
+	Name:    "my-llm",
+	ModelID: models[0].ID,
+	// or: Repo: "Qwen/Qwen3-8B", then CheckEndpointModel(...) lists the GPUs it fits on
+})
+fmt.Println(ep.URL)
+fmt.Println(key.Secret) // the first key. It is shown once: save it
+```
+
+A model whose license is not on the permissive list needs you to confirm you may deploy it.
+`CheckEndpointModel` reports it as `LicenseConfirmRequired`; set `AcceptLicense: true` to create it,
+otherwise `CreateEndpoint` fails with a validation error that names the license.
+
+Loading a model takes a few minutes. Poll until a replica is ready:
+
+```go
+for ep.ReadyReplicas == 0 {
+	time.Sleep(5 * time.Second)
+	if ep, err = client.GetEndpoint(ctx, ep.ID); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+### Ask it
+
+```go
+ai, err := client.Inference(ctx, "my-llm", key.Secret) // by name or id
+answer, err := ai.Ask(ctx, "Write a haiku about GPUs")
+```
+
+Without a `*Client`, use only the URL and key:
+
+```go
+ai, err := bonya.NewInference(ep.URL, os.Getenv(bonya.EndpointKeyEnv)) // BONYA_ENDPOINT_KEY
+```
+
+An endpoint with public access needs no key: pass an empty string.
+
+### Stream the answer
+
+```go
+for text, err := range ai.AskStream(ctx, "Explain GPUs in one paragraph") {
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Print(text)
+}
+```
+
+### Keep the conversation
+
+A `Conversation` remembers the turns and the system prompt:
+
+```go
+chat := ai.Conversation("Answer in French.")
+
+a1, err := chat.Ask(ctx, "What is a GPU?")
+a2, err := chat.Ask(ctx, "And a TPU?") // knows the first question
+
+for text, err := range chat.AskStream(ctx, "Summarize that in a line") {
+	// ...
+}
+
+chat.Reset() // forget the turns, keep the system prompt
+```
+
+### Embeddings, and full control
+
+```go
+vectors, err := ai.Embed(ctx, "first text", "second text") // [][]float64, in input order
+
+resp, err := ai.Chat(ctx, bonya.ChatRequest{
+	Messages:  []bonya.ChatMessage{{Role: "user", Content: "Hello"}},
+	MaxTokens: 200,
+})
+fmt.Println(resp.Text(), resp.Usage)
+```
+
+`ChatStream` is the streaming form of `Chat`. `Do` sends any other request to
+the endpoint's API.
+
+### Use an OpenAI client
+
+The endpoint speaks the OpenAI API. Give any OpenAI client these settings:
+
+```go
+cfg := ep.OpenAI()
+// cfg.BaseURL = the endpoint's /v1 URL, cfg.Model = the endpoint name
+// api key = the endpoint key
+```
+
+Or with curl:
+
+```bash
+curl "$ENDPOINT_URL/chat/completions" \
+  -H "Authorization: Bearer $BONYA_ENDPOINT_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"my-llm","messages":[{"role":"user","content":"Hello"}]}'
+```
+
+### Manage it
+
+```go
+ep, err = client.StopEndpoint(ctx, ep.ID)  // frees the GPUs; keeps the URL and keys
+ep, err = client.StartEndpoint(ctx, ep.ID) // loads the model again
+err = client.DeleteEndpoint(ctx, ep.ID)
+
+key, err := client.CreateEndpointKey(ctx, ep.ID, "ci") // another key; shown once
+```
+
+Also available: `UpdateEndpoint`, `ListEndpoints`, replicas, logs and metrics,
+and `ListEndpointKeys` / `RevokeEndpointKey`.
 
 ## Organizations
 

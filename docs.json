@@ -85,6 +85,7 @@
               "concepts/sessions",
               "concepts/files",
               "concepts/previews",
+              "concepts/endpoints",
               "concepts/snapshots",
               "concepts/jobs",
               "concepts/organizations",
@@ -137,6 +138,13 @@
               "cli-reference/job",
               "cli-reference/schedule",
               "cli-reference/template"
+            ]
+          },
+          {
+            "group": "GPUs and models",
+            "pages": [
+              "cli-reference/gpu",
+              "cli-reference/endpoint"
             ]
           },
           {

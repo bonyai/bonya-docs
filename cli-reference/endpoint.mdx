@@ -1,0 +1,117 @@
+---
+title: endpoint
+description: Serve a model at its own URL, and chat with it
+---
+
+## `bonya endpoint`
+
+<Info>Alias: `ep`</Info>
+
+An endpoint serves a model on GPUs at its own HTTPS URL, with an OpenAI-compatible API. See [Endpoints](/concepts/endpoints).
+
+```shell
+bonya endpoint create                              # pick a model step by step, then chat with it
+bonya endpoint create my-llm --model MODEL_ID --wait
+bonya endpoint chat my-llm "Write a haiku about GPUs"
+```
+
+On a terminal, `bonya endpoint` and `bonya endpoint chat` offer to create an endpoint when you have none. When a command needs an endpoint and you have only one, it uses that one and says so.
+
+## `create`
+
+```shell
+bonya endpoint create [name] [--model MODEL_ID | --repo OWNER/NAME] [--setup a10x2] [--replicas 1] [--access key|public] [--wait]
+```
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `--model` | | A model id from the library (see `bonya endpoint models`). |
+| `--repo` | | A Hugging Face repository, such as `Qwen/Qwen3-8B`. |
+| `--revision` | main branch | The repository revision. |
+| `--hf-secret` | | Id of a secret holding a Hugging Face token, for gated models. |
+| `--setup` | smallest that fits | One replica's GPUs, such as `a10x2` (see `bonya endpoint check`). |
+| `--replicas` | `1` | How many copies of the model to run, 1 to 8. |
+| `--max-context` | worked out | Context length in tokens. |
+| `--access` | `key` | Who can call it: `key` or `public`. |
+| `--wait` | off | Return only once the endpoint is ready. |
+| `--accept-license` | off | Confirm you have the right to deploy a model whose license is not on the permissive list. Other models never need it. |
+| `--idempotency-key` | generated | Makes a retry safe. |
+
+With no arguments on a terminal, `create` walks you through the model, the GPUs and the access, then offers to chat. With key access it prints the first key **once**: save it.
+
+For a model whose license needs confirming, the terminal asks whether you have the right to deploy it. In scripts, pass `--accept-license`; without it, the create fails and says to.
+
+Loading a model takes a few minutes. Without `--wait`, `create` returns at once and `bonya endpoint get` shows when a replica is ready.
+
+## `models` and `check`
+
+```shell
+bonya endpoint models [--search qwen3]
+bonya endpoint check <repo> [--revision REV] [--hf-secret ID]
+```
+
+`models` lists the library, or searches Hugging Face with `--search`. `check` reports the model's size, context length and which GPU setups hold it, and which of those can start now.
+
+## `list` and `get`
+
+```shell
+bonya endpoint list
+bonya endpoint get [endpoint]
+```
+
+`get` shows the status, the URL, the replicas, and a `curl` command and OpenAI settings for calling it.
+
+## `update`, `stop`, `start`, `delete`
+
+```shell
+bonya endpoint update [endpoint] [--replicas 3] [--access public|key]
+bonya endpoint stop [endpoint]                 # frees the GPUs; keeps the URL and keys
+bonya endpoint start [endpoint] [--wait]
+bonya endpoint delete [endpoint] [-f]
+```
+
+`delete` removes the endpoint, its URL and its keys for good, and asks for confirmation on a terminal unless you pass `-f`.
+
+## `replicas`, `logs`, `metrics`
+
+```shell
+bonya endpoint replicas [endpoint]
+bonya endpoint logs [endpoint] [replica]
+bonya endpoint metrics [endpoint] [replica]
+```
+
+## `key`
+
+```shell
+bonya endpoint key list [endpoint]
+bonya endpoint key create [endpoint] [name]    # shown only once
+bonya endpoint key revoke [endpoint] [key-id] [-f]
+```
+
+Keys start with `bep_` and belong to one endpoint. A key's secret is printed once, when it is created.
+
+## `chat`
+
+`bonya endpoint chat` calls the model over the endpoint's own URL, the same way an application does.
+
+```shell
+bonya endpoint chat my-llm                                   # interactive, keeps the conversation
+bonya endpoint chat my-llm "Write a haiku about GPUs"        # one answer, streamed
+bonya endpoint chat my-llm --system "Answer in French" "Hello"
+cat notes.md | bonya endpoint chat my-llm --system "Summarize this"
+bonya endpoint chat my-llm "Hello" --json                    # {"answer": ...}
+```
+
+| Flag | Description |
+| --- | --- |
+| `--key` | The endpoint key. Default: `BONYA_ENDPOINT_KEY`. On a terminal you can also paste one, or create one on the spot. |
+| `--system` | Instructions for the model. |
+| `--max-tokens` | The longest answer, in tokens. |
+| `--no-stream` | Print the answer once it is complete. |
+
+In the interactive chat:
+
+- `/reset` forgets the conversation.
+- `/system TEXT` sets new instructions.
+- `/exit` or Ctrl-D quits.
+- Ctrl-C stops the current answer only.

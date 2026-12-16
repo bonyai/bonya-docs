@@ -9,7 +9,7 @@ description: Sandboxes, exec, sessions, files, previews, snapshots, jobs, templa
 |---|---|
 | Start a sandbox | `client.create_sandbox(template=, image=, snapshot=, gpu=, network=, env=, secret_sets=)` |
 | Reconnect to one | `client.get_sandbox(id)` / `.get_sandbox_by_name(name)` |
-| Find my sandboxes | `client.list_sandboxes(states=, name=)` |
+| Find my sandboxes | `client.list_sandboxes(states=, name=, gpu=)` |
 | Run a command | `sandbox.exec(cmd)` |
 | Stream output live | `sandbox.exec_stream(cmd)` |
 | Keep a process running after I disconnect | `sandbox.create_session(name, cmd)` / `.attach_session(name)` |
@@ -20,7 +20,10 @@ description: Sandboxes, exec, sessions, files, previews, snapshots, jobs, templa
 | Pause or keep awake | `sandbox.pause("warm" \| "cold")` / `.keepalive(seconds)` / `.resume()` |
 | Restrict egress | `sandbox.update_network(NetworkPolicy(...))` |
 | Run a managed or scheduled job | `client.run_job(spec)` / `client.create_job_schedule(schedule, job)` |
-| See GPU capacity | `client.list_gpu_options()` |
+| See GPU capacity and choices | `client.gpu_options()` |
+| Count sandboxes and GPU sandboxes | `client.get_sandbox_summary()` |
+| Serve a model at a URL | `client.create_endpoint(name, model_id=)` |
+| Ask it a question | `client.inference(name, key).ask(prompt)` |
 | Save a launch configuration | `client.create_template(name, config=TemplateConfig(...))` |
 | Pull private images | `client.create_registry_connection(...)` |
 | Keep credentials out of code | `client.create_secret(name, value)` / `client.create_secret_set(name, values)` |
@@ -52,7 +55,7 @@ with Bonya() as client:
 | `template_revision` | Pin a template revision. |
 | `image` | Start from a public OCI image instead of a template. |
 | `snapshot` | Start from a snapshot id. |
-| `gpu` | `GpuRequest(type, count)`. Requires `image` (or an image template). |
+| `gpu` | `GpuRequest(type, count)`. Requires `image` (or an image template). See [GPU sandboxes](#gpu-sandboxes). |
 | `network` | `NetworkPolicy`: `open`, `allowlist` or `airgap`. |
 | `env` | Environment variables. |
 | `secret_sets` | Secret set **names** to inject. |
@@ -258,6 +261,118 @@ client.organization_id = "org_123"  # sent as X-Bonya-Organization-ID
 The precedence is the constructor argument, then `BONYA_ORGANIZATION_ID`, then
 your personal organization. Creating organizations, members, invites and API
 keys is done in the dashboard, not through the SDK.
+
+## GPU sandboxes
+
+A GPU sandbox is a sandbox with GPUs. Ask what can start, then request it with an image:
+
+```python
+from bonya import GpuRequest
+
+options = client.gpu_options()
+for choice in options.choices:
+    print(choice.name, choice.available, choice.reason)
+
+with client.create_sandbox(image="pytorch/pytorch:latest", gpu=GpuRequest("a10", 1)) as pod:
+    print(pod.exec(["nvidia-smi"], check=True).stdout)
+
+pods = list(client.list_sandboxes(gpu=True))     # only GPU sandboxes; gpu=False for the others
+usage = client.get_sandbox_summary()             # usage.limits_usage.gpus
+```
+
+When your GPU limit is reached, `create_sandbox` raises `LimitReachedError`; when no machine is free,
+`NoCapacityError`.
+
+## Inference endpoints
+
+An endpoint serves a model at its own HTTPS URL, with an OpenAI-compatible API.
+
+```python
+models = client.list_endpoint_models()            # the Bonya library
+endpoint, key = client.create_endpoint("my-llm", model_id=models[0].id)
+print(endpoint.url)
+print(key.secret)    # the first key: shown only now, so save it
+```
+
+Loading a model takes a few minutes. Wait until a replica is ready:
+
+```python
+endpoint = client.wait_for_endpoint(endpoint.id)   # raises if it fails or is stopped; times out after 30 minutes
+```
+
+For a Hugging Face model, check which GPUs it fits on first:
+
+```python
+fit = client.check_endpoint_model("Qwen/Qwen3-8B")
+endpoint, key = client.create_endpoint("my-llm", repo="Qwen/Qwen3-8B", setup=fit.setup)
+```
+
+A model whose license is not on the permissive list needs you to confirm you may deploy it:
+`fit.license_confirm_required` is true, and you pass `accept_license=True` to `create_endpoint`.
+Other models need nothing; without it, creating one of those raises `InvalidRequestError` naming the license.
+
+Stop it to free the GPUs (the URL and keys stay), start it again, or delete it:
+
+```python
+client.stop_endpoint(endpoint.id)
+client.start_endpoint(endpoint.id)
+client.delete_endpoint(endpoint.id)
+```
+
+### Ask the model
+
+```python
+ai = client.inference("my-llm", key.secret)       # by name or id
+print(ai.ask("Write a haiku about GPUs"))
+```
+
+Stream the answer as it is written:
+
+```python
+for text in ai.ask_stream("Explain GPUs in one paragraph"):
+    print(text, end="", flush=True)
+```
+
+A `Conversation` remembers the turns and the system prompt:
+
+```python
+chat = ai.conversation("Answer in French.")
+chat.ask("What is a GPU?")
+chat.ask("And a TPU?")                            # remembers the first question
+for text in chat.ask_stream("Summarize that in one line"):
+    print(text, end="")
+chat.reset()                                      # forget the turns, keep the system prompt
+```
+
+Without a `Bonya` client, only the URL and key are needed. The key can come from the
+`BONYA_ENDPOINT_KEY` environment variable instead:
+
+```python
+from bonya import Inference
+
+with Inference(endpoint.url) as ai:               # key from BONYA_ENDPOINT_KEY
+    vectors = ai.embed(["first text", "second text"])
+```
+
+For full control, `ai.chat(messages, max_tokens=, temperature=, **extra)` returns a `ChatResponse`
+(`.text`, `.usage`, `.raw`), `ai.chat_stream(...)` yields chunks, and `ai.request(method, path)` sends
+any other request of the model API.
+
+### Use an OpenAI client
+
+`endpoint.openai()` gives the settings for any OpenAI-compatible client:
+
+```python
+from openai import OpenAI
+
+cfg = endpoint.openai()                           # cfg.base_url, cfg.model
+oai = OpenAI(base_url=cfg.base_url, api_key=key.secret)
+oai.chat.completions.create(model=cfg.model, messages=[{"role": "user", "content": "Hello"}])
+```
+
+Calls to an endpoint's URL raise the same typed errors: a wrong key is `AuthenticationError`, a stopped
+endpoint `ConflictError`, a loading or unavailable one `ConnectionError`. The SDK repeats a request only
+when it never reached the model.
 
 ## Errors
 

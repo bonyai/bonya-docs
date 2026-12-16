@@ -20,7 +20,10 @@ description: Sandboxes, exec, sessions, files, previews, snapshots, jobs, templa
 | Pause or keep awake | `sandbox.pause("warm" \| "cold")` / `.keepalive(seconds)` / `.resume()` |
 | Restrict egress | `sandbox.updateNetwork({ mode: "allowlist", allow: [{ domain: "pypi.org" }] })` |
 | Run a managed or scheduled job | `client.runJob(spec)` / `client.createJobSchedule(schedule, job)` |
-| See GPU capacity | `client.listGpuOptions()` |
+| See GPU capacity and choices | `client.gpuOptions()` |
+| Count sandboxes and GPU sandboxes | `client.getSandboxSummary()` |
+| Serve a model at a URL | `client.createEndpoint({ name, modelId })` |
+| Ask it a question | `(await client.inference(name, key)).ask(prompt)` |
 | Save a launch configuration | `client.createTemplate({ name, config })` |
 | Pull private images | `client.createRegistryConnection(...)` |
 | Keep credentials out of code | `client.createSecret(name, value)` / `client.createSecretSet({ name, values })` |
@@ -54,7 +57,7 @@ const sandbox = await client.createSandbox({
 | `templateRevision` | `number` | Pin a template revision. |
 | `image` | `string` | Start from a public OCI image instead of a template. |
 | `snapshot` | `string` | Start from a snapshot id. |
-| `gpu` | `{ type, count }` | Requires `image` (or an image template). See `listGpuOptions()`. |
+| `gpu` | `{ type, count }` | Requires `image` (or an image template). See `gpuOptions()` and [GPU sandboxes](#gpu-sandboxes). |
 | `network` | `NetworkPolicy` | `open`, `allowlist` or `airgap`. |
 | `env` | `Record<string, string>` | Environment variables. |
 | `secretSets` | `string[]` | Secret set **names** to inject. |
@@ -267,6 +270,133 @@ client.organizationId = "org_123"; // sent as X-Bonya-Organization-ID
 The precedence is the constructor option, then `BONYA_ORGANIZATION_ID`, then
 your personal organization. Creating organizations, members, invites and API
 keys is done in the dashboard, not through the SDK.
+
+## GPU sandboxes
+
+```ts
+const options = await client.gpuOptions();
+for (const c of options.choices) {
+  console.log(c.name, c.memoryGb, "GB", c.available ? "available" : c.reason);
+}
+
+const pod = await client.createSandbox({
+  image: "nvidia/cuda:12.4.1-base-ubuntu22.04", // a GPU needs an image
+  gpu: options.choices.find((c) => c.available)!.gpu,
+});
+const smi = await pod.exec(["nvidia-smi"], { check: true });
+console.log(smi.stdout);
+
+for await (const s of client.listSandboxes({ gpu: true })) console.log(s.name, s.provisioning);
+console.log((await client.getSandboxSummary()).gpuPods.runningGpus);
+```
+
+`gpu: true` lists only GPU sandboxes and `gpu: false` only the others.
+`sandbox.provisioning` is true while a GPU machine is being found.
+
+## Inference endpoints
+
+An endpoint serves one model at an OpenAI-compatible URL. Pick a model, check
+that it fits, create the endpoint and wait for it.
+
+```ts
+const models = await client.listEndpointModels(); // the library
+const found = await client.searchEndpointModels("qwen"); // Hugging Face
+const fit = await client.checkEndpointModel("Qwen/Qwen3-8B");
+console.log(fit.setup, fit.setups);
+
+const { endpoint, key } = await client.createEndpoint({
+  name: "my-llm",
+  modelId: models[0]!.id, // or repo: "Qwen/Qwen3-8B"
+  access: "key", // or "public"
+  replicas: 1,
+});
+console.log("save this key now:", key?.secret); // shown once
+
+// A model whose license is not on the permissive list needs you to confirm you may deploy it:
+// `fit.licenseConfirmRequired` is true, and you pass `acceptLicense: true` to `createEndpoint`.
+// Other models need nothing.
+
+const ready = await client.waitForEndpoint(endpoint.id, { timeout: 1800 });
+console.log(ready.url, ready.readyReplicas);
+```
+
+Manage it by id; `findEndpoint(nameOrId)` looks one up.
+
+```ts
+const e = await client.findEndpoint("my-llm");
+await client.updateEndpoint(e.id, { replicas: 2 });
+await client.stopEndpoint(e.id); // frees the GPUs; the URL answers endpoint_stopped
+await client.startEndpoint(e.id);
+await client.deleteEndpoint(e.id);
+
+const replicas = await client.listEndpointReplicas(e.id);
+console.log(await client.endpointReplicaLogs(e.id, replicas[0]!.id));
+console.log(await client.endpointReplicaMetrics(e.id, replicas[0]!.id));
+
+const k = await client.createEndpointKey(e.id, "ci"); // k.secret is shown once
+await client.revokeEndpointKey(e.id, k.id);
+```
+
+Endpoints are not enabled everywhere: where they are not, these calls throw
+`EndpointsNotEnabledError`.
+
+### Try it from the API
+
+`tryEndpoint` needs no endpoint key; it runs through your Bonya API key.
+
+```ts
+console.log(await client.tryEndpoint(e.id, [{ role: "user", content: "Hi" }]));
+for await (const delta of client.tryEndpointStream(e.id, [{ role: "user", content: "Hi" }])) {
+  process.stdout.write(delta);
+}
+```
+
+## Ask, stream and embed
+
+`client.inference(endpoint, key?)` takes an endpoint name or id and returns an
+`Inference` client for its URL. Without a key it reads `BONYA_ENDPOINT_KEY`.
+
+```ts
+const ai = await client.inference("my-llm", key?.secret);
+
+console.log(await ai.ask("Summarize TCP in one line", { system: "Be brief.", maxTokens: 100 }));
+
+for await (const delta of ai.askStream("Write a haiku")) process.stdout.write(delta);
+
+const vectors = await ai.embed(["first", "second"]); // for an embedding endpoint
+
+const reply = await ai.chat({ messages: [{ role: "user", content: "Hi" }], temperature: 0.2 });
+console.log(reply.text, reply.usage);
+```
+
+`Inference` retries only when the request never reached the model:
+`endpoint_not_ready`, `endpoint_unavailable`, `too_many_requests` and refused connections.
+
+## Chat with context
+
+A `Conversation` keeps the messages and an optional system prompt, so each
+question sees the earlier ones.
+
+```ts
+const chat = ai.conversation("You are a helpful pirate.");
+console.log(await chat.ask("My name is Sam."));
+console.log(await chat.ask("What is my name?")); // knows it is Sam
+for await (const delta of chat.askStream("Say goodbye")) process.stdout.write(delta);
+
+chat.reset(); // start over
+```
+
+Keep the conversation within the endpoint's context length (`endpoint.maxContext` tokens).
+
+## Use the OpenAI SDK instead
+
+```ts
+import OpenAI from "openai";
+
+const { baseURL, model } = endpoint.openai();
+const openai = new OpenAI({ baseURL, apiKey: key!.secret });
+const out = await openai.chat.completions.create({ model, messages: [{ role: "user", content: "Hi" }] });
+```
 
 ## Errors
 
