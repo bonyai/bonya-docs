@@ -415,6 +415,348 @@ client.create_secret_set("app-env", {"API_URL": "https://example.com"})
 
 The Go SDK has the same calls (`client.CreateTemplate`, `client.CreateSecretSet`); the CLI only lists templates (`bonya template list`). See [Templates](/concepts/templates) and [Secrets and registries](/concepts/secrets).
 
+## GPU sandboxes
+
+Ask what can start, then create a sandbox with GPUs. A GPU sandbox needs an `image`. `gpu_choices` lists every GPU machine with whether it is `available` and, if not, why.
+
+<CodeGroup>
+```shell cURL
+curl -s "https://api.bonya.ai/v1/sandbox/gpu-options" \
+  -H "Authorization: Bearer $BONYA_API_KEY"
+
+curl -s -X POST "https://api.bonya.ai/v1/sandbox?wait=ready" \
+  -H "Authorization: Bearer $BONYA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"image": "pytorch/pytorch:latest", "gpu": {"type": "a10", "count": 1}}'
+```
+
+```shell CLI
+bonya gpu                                                  # machines and which can start now
+bonya gpu create train --type a10 --image pytorch/pytorch:latest
+bonya exec train -- nvidia-smi
+```
+
+```ts TypeScript
+const options = await client.gpuOptions();
+const choice = options.choices.find((c) => c.available)!;
+const pod = await client.createSandbox({ image: "pytorch/pytorch:latest", gpu: choice.gpu });
+const smi = await pod.exec(["nvidia-smi"], { check: true });
+```
+
+```python Python
+from bonya import GpuRequest
+
+options = client.gpu_options()
+pod = client.create_sandbox(image="pytorch/pytorch:latest", gpu=GpuRequest("a10", 1))
+smi = pod.exec(["nvidia-smi"], check=True)
+```
+
+```go Go
+opts, err := client.GPUOptions(ctx)
+pod, err := client.Create(ctx, bonya.CreateOptions{
+	Image: "pytorch/pytorch:latest",
+	GPU:   &bonya.GPURequest{Type: "a10", Count: 1},
+})
+```
+</CodeGroup>
+
+**MCP:** `sandbox_gpu_options`, then `sandbox_create` with `gpu` and `image`. See [GPUs](/concepts/sandboxes#gpus).
+
+## List GPU sandboxes and see usage
+
+<CodeGroup>
+```shell cURL
+curl -s "https://api.bonya.ai/v1/sandbox?gpu=true" -H "Authorization: Bearer $BONYA_API_KEY"
+curl -s "https://api.bonya.ai/v1/sandbox/summary"  -H "Authorization: Bearer $BONYA_API_KEY"
+```
+
+```shell CLI
+bonya list --gpu          # only GPU sandboxes; --no-gpu for the others
+bonya gpu list            # your GPU sandboxes and the GPUs in use
+```
+
+```ts TypeScript
+for await (const s of client.listSandboxes({ gpu: true })) console.log(s.name, s.provisioning);
+const summary = await client.getSandboxSummary();
+console.log(summary.gpuPods.runningGpus, summary.limitsUsage.gpus);
+```
+
+```python Python
+pods = list(client.list_sandboxes(gpu=True))      # gpu=False for the others
+usage = client.get_sandbox_summary()
+print(usage.limits_usage.gpus)
+```
+
+```go Go
+yes := true
+page, err := client.List(ctx, bonya.ListOptions{GPU: &yes})
+summary, err := client.Summary(ctx)
+```
+</CodeGroup>
+
+**MCP:** `sandbox_list` with `gpu`, and `sandbox_summary`.
+
+## Serve a model (create an endpoint)
+
+Pick a model, create the endpoint, and wait for it. Loading a model takes a few minutes. `MODEL_ID` comes from the model library (`bonya endpoint models`, or `GET /v1/endpoint-models`). With key access the answer includes the first key once: save it.
+
+<CodeGroup>
+```shell cURL
+curl -s "https://api.bonya.ai/v1/endpoint-models" -H "Authorization: Bearer $BONYA_API_KEY"
+
+curl -s -X POST "https://api.bonya.ai/v1/endpoints" \
+  -H "Authorization: Bearer $BONYA_API_KEY" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "my-llm", "model_id": "MODEL_ID"}'
+
+curl -s "https://api.bonya.ai/v1/endpoints/$ENDPOINT_ID" -H "Authorization: Bearer $BONYA_API_KEY"
+```
+
+```shell CLI
+bonya endpoint models
+bonya endpoint create my-llm --model MODEL_ID --wait
+```
+
+```ts TypeScript
+const models = await client.listEndpointModels();
+const { endpoint, key } = await client.createEndpoint({ name: "my-llm", modelId: models[0]!.id });
+console.log(key?.secret); // shown once
+await client.waitForEndpoint(endpoint.id);
+```
+
+```python Python
+models = client.list_endpoint_models()
+endpoint, key = client.create_endpoint("my-llm", model_id=models[0].id)
+print(key.secret)                      # shown once
+client.wait_for_endpoint(endpoint.id)
+```
+
+```go Go
+models, err := client.ListEndpointModels(ctx)
+ep, key, err := client.CreateEndpoint(ctx, bonya.CreateEndpointOptions{Name: "my-llm", ModelID: models[0].ID})
+fmt.Println(key.Secret) // shown once
+for ep.ReadyReplicas == 0 {
+	time.Sleep(5 * time.Second)
+	ep, err = client.GetEndpoint(ctx, ep.ID)
+}
+```
+</CodeGroup>
+
+**MCP:** `endpoint_model_list`, `endpoint_create`, then `endpoint_get` until `ready_replicas` is at least 1.
+
+For a Hugging Face model, check which GPUs it fits on first, then create it with `repo` and the `setup` from the check. A model whose license is not on the permissive list also needs `accept_license`: see [Endpoints](/concepts/endpoints#licenses).
+
+<CodeGroup>
+```shell cURL
+curl -s -X POST "https://api.bonya.ai/v1/endpoint-models/check" \
+  -H "Authorization: Bearer $BONYA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"repo": "Qwen/Qwen3-8B"}'
+```
+
+```shell CLI
+bonya endpoint check Qwen/Qwen3-8B
+bonya endpoint create my-llm --repo Qwen/Qwen3-8B --setup a10x2 --wait
+```
+
+```ts TypeScript
+const fit = await client.checkEndpointModel("Qwen/Qwen3-8B");
+await client.createEndpoint({ name: "my-llm", repo: "Qwen/Qwen3-8B", setup: fit.setup });
+```
+
+```python Python
+fit = client.check_endpoint_model("Qwen/Qwen3-8B")
+client.create_endpoint("my-llm", repo="Qwen/Qwen3-8B", setup=fit.setup)
+```
+
+```go Go
+fit, err := client.CheckEndpointModel(ctx, "Qwen/Qwen3-8B", "", "")
+ep, key, err := client.CreateEndpoint(ctx, bonya.CreateEndpointOptions{
+	Name: "my-llm", Repo: "Qwen/Qwen3-8B", Setup: fit.Setup,
+})
+```
+</CodeGroup>
+
+**MCP:** `endpoint_model_check`, then `endpoint_create` with `repo` and `setup`.
+
+## Ask a model
+
+Call the endpoint's own URL with an endpoint key (`bep_...`). The model name is the endpoint's name. The SDKs and CLI read the key from `BONYA_ENDPOINT_KEY` when you do not pass one.
+
+<CodeGroup>
+```shell cURL
+curl https://my-llm-abc123.run.bonya.ai/v1/chat/completions \
+  -H "Authorization: Bearer $BONYA_ENDPOINT_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "my-llm", "messages": [{"role": "user", "content": "Why is the sky blue?"}]}'
+```
+
+```shell CLI
+bonya endpoint chat my-llm "Why is the sky blue?"
+bonya endpoint chat my-llm                       # interactive, keeps the conversation
+```
+
+```ts TypeScript
+const ai = await client.inference("my-llm", key?.secret);
+console.log(await ai.ask("Why is the sky blue?", { system: "Be brief." }));
+```
+
+```python Python
+ai = client.inference("my-llm", key.secret)
+print(ai.ask("Why is the sky blue?", system="Be brief."))
+```
+
+```go Go
+ai, err := client.Inference(ctx, "my-llm", key.Secret)
+answer, err := ai.Ask(ctx, "Why is the sky blue?")
+```
+</CodeGroup>
+
+**MCP:** `endpoint_chat` (pass the endpoint key as `key`), or `endpoint_try` to check an endpoint without one.
+
+## Stream an answer
+
+<CodeGroup>
+```shell cURL
+curl -N https://my-llm-abc123.run.bonya.ai/v1/chat/completions \
+  -H "Authorization: Bearer $BONYA_ENDPOINT_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "my-llm", "stream": true, "messages": [{"role": "user", "content": "Write a haiku"}]}'
+```
+
+```shell CLI
+bonya endpoint chat my-llm "Write a haiku"       # streams by default; --no-stream to wait
+```
+
+```ts TypeScript
+for await (const delta of ai.askStream("Write a haiku")) process.stdout.write(delta);
+```
+
+```python Python
+for text in ai.ask_stream("Write a haiku"):
+    print(text, end="", flush=True)
+```
+
+```go Go
+for text, err := range ai.AskStream(ctx, "Write a haiku") {
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Print(text)
+}
+```
+</CodeGroup>
+
+## Keep a conversation
+
+A conversation remembers the earlier turns and an optional system prompt.
+
+<CodeGroup>
+```shell CLI
+bonya endpoint chat my-llm --system "Answer in French"   # then keep typing; /reset starts over
+```
+
+```ts TypeScript
+const chat = ai.conversation("Answer in French.");
+await chat.ask("My name is Sam.");
+console.log(await chat.ask("What is my name?"));   // knows it is Sam
+chat.reset();
+```
+
+```python Python
+chat = ai.conversation("Answer in French.")
+chat.ask("My name is Sam.")
+print(chat.ask("What is my name?"))                # knows it is Sam
+chat.reset()
+```
+
+```go Go
+chat := ai.Conversation("Answer in French.")
+_, err = chat.Ask(ctx, "My name is Sam.")
+answer, err := chat.Ask(ctx, "What is my name?")  // knows it is Sam
+chat.Reset()
+```
+</CodeGroup>
+
+**MCP:** `endpoint_chat` keeps no conversation: pass the earlier turns as `history`.
+
+## Use an OpenAI client
+
+An endpoint speaks the OpenAI API, so any OpenAI client works with the endpoint's URL as its base URL and an endpoint key as its API key.
+
+<CodeGroup>
+```ts TypeScript
+import OpenAI from "openai";
+
+const { baseURL, model } = endpoint.openai();
+const openai = new OpenAI({ baseURL, apiKey: key!.secret });
+const out = await openai.chat.completions.create({ model, messages: [{ role: "user", content: "Hi" }] });
+```
+
+```python Python
+from openai import OpenAI
+
+cfg = endpoint.openai()                            # cfg.base_url, cfg.model
+oai = OpenAI(base_url=cfg.base_url, api_key=key.secret)
+oai.chat.completions.create(model=cfg.model, messages=[{"role": "user", "content": "Hi"}])
+```
+
+```go Go
+cfg := ep.OpenAI() // cfg.BaseURL, cfg.Model; the API key is the endpoint key
+```
+</CodeGroup>
+
+## Manage an endpoint (stop, start, keys, delete)
+
+Stopping frees the GPUs and keeps the URL and keys. Deleting removes the endpoint and its keys for good.
+
+<CodeGroup>
+```shell cURL
+curl -s -X POST   "https://api.bonya.ai/v1/endpoints/$ENDPOINT_ID/stop"  -H "Authorization: Bearer $BONYA_API_KEY"
+curl -s -X POST   "https://api.bonya.ai/v1/endpoints/$ENDPOINT_ID/start" -H "Authorization: Bearer $BONYA_API_KEY"
+curl -s -X POST   "https://api.bonya.ai/v1/endpoints/$ENDPOINT_ID/keys" \
+  -H "Authorization: Bearer $BONYA_API_KEY" -H "Content-Type: application/json" -d '{"name": "ci"}'
+curl -s -X DELETE "https://api.bonya.ai/v1/endpoints/$ENDPOINT_ID"       -H "Authorization: Bearer $BONYA_API_KEY"
+```
+
+```shell CLI
+bonya endpoint stop my-llm
+bonya endpoint start my-llm --wait
+bonya endpoint update my-llm --replicas 2
+bonya endpoint key create my-llm ci        # shown only once
+bonya endpoint key revoke my-llm
+bonya endpoint delete my-llm
+```
+
+```ts TypeScript
+await client.stopEndpoint(endpoint.id);
+await client.startEndpoint(endpoint.id);
+await client.updateEndpoint(endpoint.id, { replicas: 2 });
+const ci = await client.createEndpointKey(endpoint.id, "ci");   // ci.secret shown once
+await client.revokeEndpointKey(endpoint.id, ci.id);
+await client.deleteEndpoint(endpoint.id);
+```
+
+```python Python
+client.stop_endpoint(endpoint.id)
+client.start_endpoint(endpoint.id)
+client.update_endpoint(endpoint.id, replicas=2)
+ci = client.create_endpoint_key(endpoint.id, "ci")              # ci.secret shown once
+client.revoke_endpoint_key(endpoint.id, ci.id)
+client.delete_endpoint(endpoint.id)
+```
+
+```go Go
+_, err = client.StopEndpoint(ctx, ep.ID)
+_, err = client.StartEndpoint(ctx, ep.ID)
+```
+</CodeGroup>
+
+**MCP:** `endpoint_stop`, `endpoint_start`, `endpoint_update`, `endpoint_key_create`, `endpoint_key_revoke`, `endpoint_delete`. The last two cannot be undone, so the tools tell the assistant to ask you first.
+
+For logs and load, see `bonya endpoint logs` and `bonya endpoint metrics`, or the replica routes in the [API reference](/api-reference).
+
 ## Delete a sandbox
 
 <CodeGroup>
