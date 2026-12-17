@@ -13,6 +13,20 @@ npx @bonya-ai/bonya-mcp
 
 This installs the `bonya-mcp` executable, which speaks MCP over stdio.
 
+## Updating
+
+How you update depends on how the server is started:
+
+- **`npx @bonya-ai/bonya-mcp`** fetches the latest version, but `npx` can reuse a cached older copy. To force the newest, pin it: `npx -y @bonya-ai/bonya-mcp@latest`, or clear the cache with `npx clear-npx-cache`.
+- **A global install** (`npm install -g`) stays on its version until you update it:
+
+  ```bash
+  npm install -g @bonya-ai/bonya-mcp@latest
+  npm ls -g @bonya-ai/bonya-mcp   # shows the installed version
+  ```
+
+Then **restart your MCP client or reconnect the server** (in Claude Code, `/mcp`). A running server keeps the tool list it started with, so new tools appear only after a reconnect.
+
 ## Configuration
 
 The server reads its configuration from the environment:

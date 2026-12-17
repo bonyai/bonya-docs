@@ -17,6 +17,15 @@ The Go SDK's module path is `github.com/bonyai/go-sdk`, package name `bonya`. It
 go get github.com/bonyai/go-sdk
 ```
 
+## Updating
+
+```bash
+go get github.com/bonyai/go-sdk@latest
+go mod tidy
+```
+
+To pin a version, use `@v0.2.1` instead of `@latest`. See the [releases](https://github.com/bonyai/go-sdk/releases) for what changed.
+
 ## Configure
 
 Every option has an environment-variable fallback, so the common case needs no options at all:

@@ -26,6 +26,21 @@ curl -fsSL https://get.bonya.ai/install.sh | sh
 
 Both work on macOS and Linux. Every command supports `-h`/`--help`, and `bonya --version` (or `bonya version`) prints the installed version.
 
+## Updating
+
+<CodeGroup>
+```shell Homebrew
+brew update
+brew upgrade bonyai/tap/bonya
+```
+
+```shell Install script
+curl -fsSL https://get.bonya.ai/install.sh | sh
+```
+</CodeGroup>
+
+Run `bonya --version` afterwards to confirm. Each release is listed on the [releases page](https://github.com/bonyai/bonya-cli/releases).
+
 ## Command groups
 
 `bonya --help` groups commands by what they're for, rather than listing them alphabetically:
