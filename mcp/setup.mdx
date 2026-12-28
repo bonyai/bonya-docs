@@ -39,7 +39,7 @@ The server reads its configuration from the environment:
 
 - `BONYA_API_KEY` is a personal API key (`byk_...`), sent as a bearer token on every request.
 - `BONYA_ENDPOINT` overrides the API base URL if you need to point at a non-default environment.
-- `BONYA_ORGANIZATION_ID`, if set, is sent as the `X-Bonya-Organization-ID` header to scope every call to a specific organization instead of your personal one.
+- `BONYA_ORGANIZATION_ID` is the organization id to start in. You don't need it to use a team organization: ask your agent to "use the Acme organization" and it switches with [`organization_use`](/mcp/tools#organization_use).
 
 <Note>
 The server doesn't validate `BONYA_API_KEY` at startup — it resolves configuration lazily on the first tool call, so the server can start and advertise its tools even before the key is set. A missing or invalid key surfaces as a normal tool error rather than a startup crash.
@@ -71,8 +71,7 @@ Claude Desktop has no CLI shortcut — edit its config file directly, then fully
     "bonya": {
       "command": "bonya-mcp",
       "env": {
-        "BONYA_API_KEY": "your_key_here",
-        "BONYA_ORGANIZATION_ID": "your_org_id"
+        "BONYA_API_KEY": "your_key_here"
       }
     }
   }

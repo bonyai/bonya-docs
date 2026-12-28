@@ -27,7 +27,7 @@ description: Sandboxes, exec, sessions, files, previews, snapshots, jobs, templa
 | Save a launch configuration | `client.createTemplate({ name, config })` |
 | Pull private images | `client.createRegistryConnection(...)` |
 | Keep credentials out of code | `client.createSecret(name, value)` / `client.createSecretSet({ name, values })` |
-| Switch organization | `client.listOrganizations()` / `client.organizationId = id` |
+| Switch organization | `client.useOrganization("Acme")` / `client.listOrganizations()` |
 
 Everything is a **flat method** on `Bonya` or `Sandbox`. There is no
 `client.sandboxes.create(...)` namespace to navigate.
@@ -262,13 +262,24 @@ Reference secret sets by **name**.
 
 ## Organizations
 
+A client starts in your personal organization. Switch to another by name or id:
+
 ```ts
-for (const org of await client.listOrganizations()) console.log(org.id, org.name);
-client.organizationId = "org_123"; // sent as X-Bonya-Organization-ID
+await client.useOrganization("Acme");
 ```
 
-The precedence is the constructor option, then `BONYA_ORGANIZATION_ID`, then
-your personal organization. Creating organizations, members, invites and API
+Later calls act on that organization. The name matches in any case. An unknown
+name, or one that several organizations share, throws `InvalidRequestError` and
+changes nothing. Requires `@bonya-ai/bonya` 1.2.0 or newer.
+
+To see the organizations you belong to:
+
+```ts
+for (const org of await client.listOrganizations()) console.log(org.id, org.name);
+```
+
+To start in an organization, pass `organizationId` to the constructor or set
+`BONYA_ORGANIZATION_ID`; the constructor option wins. Creating organizations, members, invites and API
 keys is done in the dashboard, not through the SDK.
 
 ## GPU sandboxes

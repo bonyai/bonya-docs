@@ -3,7 +3,7 @@ title: Tools
 description: Tools exposed by the Bonya MCP server
 ---
 
-The server registers 82 tools across 13 groups. Every tool takes and returns plain JSON — ids, not objects, are how you chain calls together (e.g. `sandbox_create` → its `sandbox_id` → `sandbox_exec`).
+The server registers 83 tools across 13 groups. Every tool takes and returns plain JSON — ids, not objects, are how you chain calls together (e.g. `sandbox_create` → its `sandbox_id` → `sandbox_exec`).
 
 <Note>
 Results are returned as pretty-printed JSON text. Errors are returned as MCP tool errors (`isError: true`) formatted as `Bonya API error <status> (<code>): <detail>`, using the `code`/`detail` fields from the API's RFC 9457 problem+json error body.
@@ -817,13 +817,25 @@ Delete a secret set. Fails if a template still references it.
 
 ## Organizations
 
-The organizations your key belongs to; use an id as `BONYA_ORGANIZATION_ID`.
+Every call acts on one organization: your personal one, unless you switch or set `BONYA_ORGANIZATION_ID`. To switch, ask your agent to "use the Acme organization".
 
 ### `organization_list`
 
-List the organizations the API key's user belongs to, with your role in each. Use an organization_id as BONYA_ORGANIZATION_ID to scope this server to it.
+List the organizations the API key's user belongs to, with your role in each. 'current' marks the one this server acts on; switch with organization_use.
 
 _No parameters._
+
+### `organization_use`
+
+Switch the organization that every later call acts on (sandboxes, endpoints, jobs, secrets and their billing), until switched again or the server restarts. Requires version 1.2.1 or newer.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `organization` | string | yes | The organization's name or id (see organization_list). |
+
+<Note>
+The choice belongs to the running server, so agents that share one server share it.
+</Note>
 
 ## Not exposed as tools
 

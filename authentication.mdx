@@ -46,6 +46,8 @@ Most sandbox-scoped operations accept this optional header to select which organ
 - **Malformed** — `400`.
 - **Well-formed but the caller isn't a member** — `404`, not `403`. The API doesn't confirm an organization exists to a non-member.
 
+The CLI, SDKs and MCP server send this header for you: [switch organization by name](/guides/manage-your-team#using-an-organization-from-the-cli).
+
 ## Environment variables
 
 The CLI and SDKs read these environment variables:
