@@ -54,7 +54,7 @@ client, err := bonya.NewClient(
 | `WithMaxRetries` | — | `2` |
 | `WithHTTPClient` | — | a default `http.Client` |
 
-Plain `http` endpoints are accepted only for loopback hosts. An empty organization id is an error, not a silent fallback to your personal organization.
+Plain `http` endpoints are accepted only for loopback hosts. An empty organization id, in the option or in `BONYA_ORGANIZATION_ID`, is an error, not a silent fallback to your personal organization. For the variable, this requires go-sdk v0.3.1 or newer.
 
 `WithMaxRetries` controls retries of transient failures. Mutations carry an `Idempotency-Key`, which the SDK keeps across its own retries, so a retried call joins the original instead of repeating it.
 

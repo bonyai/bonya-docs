@@ -79,4 +79,4 @@ bonya org use Acme
 bonya list                 # now scoped to Acme with no flag
 ```
 
-`--organization-id` (flag or `BONYA_ORGANIZATION_ID` environment variable) always overrides whatever `org use` has saved — see the precedence order in [Configuration](/cli-reference/configuration#precedence).
+`--organization-id` (flag or `BONYA_ORGANIZATION_ID` environment variable) always overrides whatever `org use` has saved — see the precedence order in [Configuration](/cli-reference/configuration#precedence). An empty `BONYA_ORGANIZATION_ID` doesn't override it: the saved organization applies, and with none saved, commands fail.

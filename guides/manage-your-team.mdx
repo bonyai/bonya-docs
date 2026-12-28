@@ -103,7 +103,7 @@ client, err := bonya.NewClient(
 </CodeGroup>
 
 <Warning>
-For the Go SDK specifically, an explicitly empty `WithOrganizationID("")` (or `BONYA_ORGANIZATION_ID=""`) makes `NewClient` return an error rather than silently falling back to your personal organization — this catches CI jobs that would otherwise run against the wrong tenant when a variable expansion comes back empty.
+An empty organization id is an error in every SDK, whether it comes from the constructor or from `BONYA_ORGANIZATION_ID=""`. It never silently falls back to your personal organization. This catches CI jobs that would otherwise run against the wrong tenant when a variable expansion comes back empty. In Go, the check on the variable requires go-sdk v0.3.1 or newer. The CLI does the same from v0.3.3; see [Configuration](/cli-reference/configuration#precedence).
 </Warning>
 
 ## Using an organization from an AI agent

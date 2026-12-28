@@ -27,6 +27,16 @@ api key is required: pass --api-key, set BONYA_API_KEY, or run `bonya login`
 
 `--endpoint` and `--organization-id` are optional at every level — an unset endpoint falls back to `https://api.bonya.ai`, and an unset organization ID resolves to your personal organization.
 
+<Warning>
+**Set but empty is not the same as unset.** If `BONYA_ORGANIZATION_ID` is empty and you haven't passed `--organization-id` or saved an organization, commands fail:
+
+```text
+BONYA_ORGANIZATION_ID is set but empty: give it an organization id, or unset it to use your personal organization
+```
+
+This stops a CI job from running against the wrong organization when a variable expands to nothing. To use your personal organization, run `unset BONYA_ORGANIZATION_ID`. Before CLI v0.3.3, commands used your personal organization without a warning.
+</Warning>
+
 Run `bonya whoami` at any time to see exactly which source (`--flag`, `environment variable`, `bonya login (saved)`, or `(not set)`) each setting is currently resolving from.
 
 ## Config file

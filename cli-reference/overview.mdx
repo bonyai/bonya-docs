@@ -71,7 +71,7 @@ Every command accepts these flags, each falling back to an environment variable 
 | --- | --- | --- |
 | `--api-key` | `BONYA_API_KEY` | Required, from a flag, env var, or saved login. |
 | `--endpoint` | `BONYA_ENDPOINT` | API endpoint. Defaults to `https://api.bonya.ai` when unset. |
-| `--organization-id` | `BONYA_ORGANIZATION_ID` | Omit to use your personal organization; see [`bonya org`](/cli-reference/org). |
+| `--organization-id` | `BONYA_ORGANIZATION_ID` | Omit to use your personal organization; see [`bonya org`](/cli-reference/org). An [empty variable](/cli-reference/configuration#precedence) can be an error. |
 | `--ca-bundle` | `BONYA_CA_BUNDLE` | Path to a PEM CA bundle, for private development CAs. |
 | `--json` | — | Machine-readable JSON instead of tables. Never colored, never prompts. |
 | `--no-color` | `NO_COLOR` | Plain text output. |
