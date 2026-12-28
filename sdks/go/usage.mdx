@@ -29,7 +29,7 @@ Every call takes a `context.Context` first and returns an `*Error` on failure (s
 | Serve a model at a URL | `client.CreateEndpoint(ctx, opts)` |
 | Ask it a question | `client.Inference(ctx, name, key)` then `ai.Ask(ctx, prompt)` |
 | Restrict egress | `sandbox.UpdateNetwork(ctx, policy)` |
-| Switch organization | `client.ListOrganizations(ctx)` / `bonya.WithOrganizationID(id)` |
+| Switch organization | `client.UseOrganization(ctx, "Acme")` / `client.ListOrganizations(ctx)` |
 
 ## Create sandboxes
 
@@ -417,12 +417,23 @@ and `ListEndpointKeys` / `RevokeEndpointKey`.
 
 ## Organizations
 
+A client starts in your personal organization. Switch to another by name or id:
+
 ```go
-orgs, err := client.ListOrganizations(ctx)
-client, err = bonya.NewClient(bonya.WithOrganizationID(orgs[0].ID))
+org, err := client.UseOrganization(ctx, "Acme")
 ```
 
-The precedence is the option, then `BONYA_ORGANIZATION_ID`, then your personal organization.
+Later calls act on that organization. The name matches in any case. An unknown name returns `ErrNotFound`, and one that several organizations share returns `ErrInvalidRequest`; both change nothing. Requires go-sdk v0.3.0 or newer.
+
+The switch applies to every goroutine that shares the client. To act on several organizations at once, create one client for each.
+
+To see the organizations you belong to:
+
+```go
+orgs, err := client.ListOrganizations(ctx)
+```
+
+To start in an organization, pass `bonya.WithOrganizationID(id)` to `NewClient` or set `BONYA_ORGANIZATION_ID`; the option wins.
 
 ## Errors
 

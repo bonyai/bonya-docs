@@ -45,7 +45,7 @@ bonya org clear
 ```
 </CodeGroup>
 
-`bonya org list` prints a table of organizations you belong to, marking the current one. `bonya org use <name-or-id>` saves an organization as the default for future commands — omit the argument to pick from an interactive list. The value saved to disk is always resolved to an id, never a name, since a name can be renamed out from under a saved selection but an id can't.
+`bonya org list` prints a table of organizations you belong to, marking the current one. `bonya org use <name-or-id>` saves an organization as the default for future commands; the name matches in any case. Omit the argument to pick from an interactive list. The value saved to disk is always resolved to an id, never a name, since a name can be renamed out from under a saved selection but an id can't.
 
 ```shell
 bonya org use Acme
@@ -60,7 +60,27 @@ A saved `org use` selection wins only while you're still a member of that organi
 
 ## Using an organization from the SDKs
 
-Every SDK reads `BONYA_ORGANIZATION_ID` from the environment as the default org context for every call, or accepts an explicit override at client construction:
+Switch by name or id. Later calls on that client act on the organization:
+
+<CodeGroup>
+```python Python
+client.use_organization("Acme")
+```
+
+```ts TypeScript
+await client.useOrganization("Acme");
+```
+
+```go Go
+org, err := client.UseOrganization(ctx, "Acme")
+```
+</CodeGroup>
+
+Without this, calls act on your personal organization.
+
+### Start in an organization
+
+For CI and other unattended code, set the organization id up front instead. Every SDK reads `BONYA_ORGANIZATION_ID`, or takes the id when you create the client:
 
 <CodeGroup>
 ```bash Environment variable
@@ -85,6 +105,14 @@ client, err := bonya.NewClient(
 <Warning>
 For the Go SDK specifically, an explicitly empty `WithOrganizationID("")` (or `BONYA_ORGANIZATION_ID=""`) makes `NewClient` return an error rather than silently falling back to your personal organization — this catches CI jobs that would otherwise run against the wrong tenant when a variable expansion comes back empty.
 </Warning>
+
+## Using an organization from an AI agent
+
+With the [MCP server](/mcp/overview), ask for the organization by name:
+
+> Use the Acme organization
+
+The agent calls [`organization_use`](/mcp/tools#organization_use), and later calls act on Acme until you switch again or the server restarts.
 
 ## Using an organization from raw REST
 

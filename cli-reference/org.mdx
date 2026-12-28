@@ -48,6 +48,8 @@ bonya org use org-4f1c9a2b3c4d5e6f7a8b9c0d1e2f3a4b
 bonya org use
 ```
 
+The name matches in any case, so `acme` finds `Acme`; if two names differ only by case, the exact one wins. (Before CLI v0.3.2, the name had to match exactly.)
+
 The name is resolved to an id before saving — the value written to disk is always an id, never a name, since a name can be renamed out from under a saved selection but an id can't. If the name matches more than one organization, `use` narrows an interactive picker to just those matches (or fails with the list of ids, non-interactively).
 
 ## `show`

@@ -27,7 +27,7 @@ description: Sandboxes, exec, sessions, files, previews, snapshots, jobs, templa
 | Save a launch configuration | `client.create_template(name, config=TemplateConfig(...))` |
 | Pull private images | `client.create_registry_connection(...)` |
 | Keep credentials out of code | `client.create_secret(name, value)` / `client.create_secret_set(name, values)` |
-| Switch organization | `client.list_organizations()` / `client.organization_id = id` |
+| Switch organization | `client.use_organization("Acme")` / `client.list_organizations()` |
 
 Everything is a **flat method** on `Bonya` or `Sandbox`.
 
@@ -251,15 +251,25 @@ Reference secret sets by **name**.
 
 ## Organizations
 
+A client starts in your personal organization. Switch to another by name or id:
+
+```python
+client.use_organization("Acme")
+```
+
+Later calls act on that organization. The name matches in any case. An unknown
+name, or one that several organizations share, raises `InvalidRequestError` and
+changes nothing. Requires `bonya` 1.2.0 or newer.
+
+To see the organizations you belong to:
+
 ```python
 for org in client.list_organizations():
     print(org.id, org.name)
-
-client.organization_id = "org_123"  # sent as X-Bonya-Organization-ID
 ```
 
-The precedence is the constructor argument, then `BONYA_ORGANIZATION_ID`, then
-your personal organization. Creating organizations, members, invites and API
+To start in an organization, pass `organization_id` to the constructor or set
+`BONYA_ORGANIZATION_ID`; the constructor argument wins. Creating organizations, members, invites and API
 keys is done in the dashboard, not through the SDK.
 
 ## GPU sandboxes
