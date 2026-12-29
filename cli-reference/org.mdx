@@ -62,6 +62,8 @@ Shows the organization currently in effect and where that value came from (flag,
 bonya org show
 ```
 
+If `BONYA_ORGANIZATION_ID` is set but empty and no organization is given or saved, `show` says so, because commands [fail in that case](/cli-reference/configuration#precedence). `bonya whoami` reports the same. (Before CLI v0.3.4, both said your personal organization was in use.)
+
 ## `clear`
 
 Removes the saved organization selection, falling back to your personal organization.

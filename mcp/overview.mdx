@@ -5,6 +5,17 @@ description: Manage Bonya sandboxes from any MCP client
 
 `@bonya-ai/bonya-mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server for the Bonya Compute REST API. It lets any MCP client — Claude Desktop, Claude Code, Cursor, and others — create and manage **sandboxes**, run commands, work with files, manage long-lived background **sessions**, create **preview** URLs, serve models at **inference endpoints**, and run one-off or scheduled **jobs**, all through tool calls instead of raw HTTP.
 
+<Frame>
+  <iframe
+    className="w-full aspect-video"
+    src="https://www.youtube-nocookie.com/embed/y6GBu7t39qs"
+    title="How to use the Bonya MCP server"
+    referrerPolicy="strict-origin-when-cross-origin"
+    allow="encrypted-media; picture-in-picture; fullscreen"
+    allowFullScreen
+  ></iframe>
+</Frame>
+
 <Note>
 The server is self-contained: it talks to the Bonya Compute REST API directly and does not depend on the `@bonya-ai/bonya` or `bonya` SDKs. It covers the same public API as the [API reference](/api-reference).
 </Note>
