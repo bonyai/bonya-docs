@@ -5,6 +5,17 @@ description: Welcome to the Bonya documentation
 
 Bonya gives you sandboxed, remote compute environments — called **sandboxes** — that you can create, run commands in, transfer files to and from, and expose ports from.
 
+<Frame>
+  <iframe
+    className="w-full aspect-video"
+    src="https://www.youtube-nocookie.com/embed/FUA62k1lUCw"
+    title="Bonya overview"
+    referrerPolicy="strict-origin-when-cross-origin"
+    allow="encrypted-media; picture-in-picture; fullscreen"
+    allowFullScreen
+  ></iframe>
+</Frame>
+
 Every sandbox is a full Linux VM you control over a REST API: create it, run commands with buffered exec, a live TTY, or a named managed session, upload and download files over its filesystem API, and publish a running port as an HTTPS preview URL. Idle sandboxes pause automatically and wake on demand, and you can pause, keep awake, snapshot, fork and restrict the network of a sandbox explicitly. GPU sandboxes, saved templates, secrets and scheduled jobs are covered too.
 
 You can talk to Bonya directly over HTTPS, through the TypeScript, Python, or Go SDK, from the `bonya` CLI, or from any MCP-compatible client (Claude Desktop, Claude Code, Cursor, …) using the Bonya MCP server.
