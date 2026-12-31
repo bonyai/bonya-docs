@@ -70,6 +70,7 @@
           {
             "group": "Tutorials",
             "pages": [
+              "tutorials/videos",
               "tutorials/build-run-preview-a-web-app",
               "tutorials/run-a-one-off-script",
               "tutorials/persistent-dev-session"

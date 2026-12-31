@@ -1,0 +1,184 @@
+---
+title: Video tutorials
+description: Six short videos, from your first sandbox to your own fine-tuned model
+---
+
+Each video is under two minutes and has captions on screen. The steps are written below it, so you can copy them.
+
+## Create your first sandbox
+
+Create a sandbox in the console, with no commands.
+
+<Frame>
+  <video
+    controls
+    playsInline
+    preload="none"
+    className="w-full aspect-video"
+    poster="https://bonya.ai/assets/video/tutorial-dashboard.jpg"
+    src="https://bonya.ai/assets/video/tutorial-dashboard.mp4"
+    title="Create your first sandbox in the Bonya console"
+  ></video>
+</Frame>
+
+1. In the [console](https://console.bonya.ai), open **Sandboxes** and select **New sandbox**.
+2. Choose what it starts from: the Bonya environment, a public image, a template or a snapshot.
+3. Pick a size. Small, with 1 vCPU and 2 GiB of memory, is enough to start.
+4. Choose what it can reach: the internet, only the domains you list, or nothing.
+5. Add a name if you want one, then select **Create sandbox**.
+6. Open the sandbox and select **Open terminal** to run commands in your browser.
+7. To share an app, open **Previews**, enter its port, choose who can open it and select **Create preview**.
+
+Next: [Sandboxes](/concepts/sandboxes) and [Previews](/concepts/previews).
+
+## Start with the CLI
+
+Install the CLI, sign in, create a sandbox and open a shell in it.
+
+<Frame>
+  <video
+    controls
+    playsInline
+    preload="none"
+    className="w-full aspect-video"
+    poster="https://bonya.ai/assets/video/tutorial-cli.jpg"
+    src="https://bonya.ai/assets/video/tutorial-cli.mp4"
+    title="Run your first sandbox with the Bonya CLI"
+  ></video>
+</Frame>
+
+```shell
+brew install bonyai/tap/bonya
+bonya login          # approve it in your browser
+bonya create         # name it, then choose its source
+bonya ls             # list your sandboxes
+bonya sh             # pick one and open a shell
+bonya rm             # delete one; this cannot be undone
+```
+
+Next: [Quickstart](/quickstart) and the [CLI reference](/cli-reference/overview).
+
+## Put a web page online
+
+Build a page in a sandbox and share it with a public link. When nobody visits, the sandbox pauses; the next visit wakes it.
+
+<Frame>
+  <video
+    controls
+    playsInline
+    preload="none"
+    className="w-full aspect-video"
+    poster="https://bonya.ai/assets/video/tutorial-web-server.jpg"
+    src="https://bonya.ai/assets/video/tutorial-web-server.mp4"
+    title="Put a web page online from a sandbox"
+  ></video>
+</Frame>
+
+Inside the sandbox (`bonya sh`), start your server in the background:
+
+```shell
+nohup python3 server.py > server.log 2>&1 &
+curl -s localhost:8080
+```
+
+Then, on your computer, publish the port:
+
+```shell
+bonya preview create my-web-app 8080 --auth public
+```
+
+<Warning>
+A public preview has no sign-in: anyone with the link can open it. Leave out `--auth public` to keep it private.
+</Warning>
+
+<Note>
+The server keeps running through a short (warm) pause, as in the video. After a longer (cold) pause the files are kept but the server is stopped, so start it again. See [Sandboxes](/concepts/sandboxes).
+</Note>
+
+Next: [Build, run, and preview a web app](/tutorials/build-run-preview-a-web-app) and [Previews](/concepts/previews).
+
+## Build an app with Claude
+
+Connect the Bonya MCP server to Claude Code, then describe the app you want. Claude creates the sandbox, writes the code and gives you a link.
+
+<Frame>
+  <video
+    controls
+    playsInline
+    preload="none"
+    className="w-full aspect-video"
+    poster="https://bonya.ai/assets/video/tutorial-mcp.jpg"
+    src="https://bonya.ai/assets/video/tutorial-mcp.mp4"
+    title="Build an app with Claude and the Bonya MCP server"
+  ></video>
+</Frame>
+
+1. In the [console](https://console.bonya.ai), open **API keys**, name a key and select **Create key**. Copy it: it is shown only once.
+2. Add the server to Claude Code:
+
+   ```shell
+   export BONYA_API_KEY=byk_...
+   claude mcp add bonya --env BONYA_API_KEY=$BONYA_API_KEY -- npx -y @bonya-ai/bonya-mcp
+   claude mcp list
+   ```
+
+3. Start Claude Code with the Bonya tools allowed, so it does not ask each time:
+
+   ```shell
+   claude --allowedTools mcp__bonya
+   ```
+
+4. Say what you want. For example:
+
+   ```text
+   Use the bonya MCP to create a sandbox, build a one-page web app in it, serve it on port 8080 and give me a public preview link.
+   ```
+
+Next: [MCP setup](/mcp/setup), for other clients, and the [tool list](/mcp/tools).
+
+## Serve an AI model
+
+Put a model on its own GPU, with an address your apps can call.
+
+<Frame>
+  <video
+    controls
+    playsInline
+    preload="none"
+    className="w-full aspect-video"
+    poster="https://bonya.ai/assets/video/tutorial-endpoint.jpg"
+    src="https://bonya.ai/assets/video/tutorial-endpoint.mp4"
+    title="Serve an AI model on an endpoint"
+  ></video>
+</Frame>
+
+1. In the [console](https://console.bonya.ai), open **Endpoints** and select **New endpoint**.
+2. Pick a suggested model, or search for one on Hugging Face.
+3. Choose where it runs and the GPU, then select **Deploy endpoint**.
+4. Copy the endpoint key. It is shown only once.
+5. When the endpoint is ready, select **Open in Playground** and ask it something.
+6. Stop the endpoint when you are done, to free the GPU. Its address, keys and settings stay.
+
+Next: [Endpoints](/concepts/endpoints), to do the same from the CLI or an SDK.
+
+## Fine-tune a model
+
+Train a model on your own data and deploy the result.
+
+<Frame>
+  <video
+    controls
+    playsInline
+    preload="none"
+    className="w-full aspect-video"
+    poster="https://bonya.ai/assets/video/tutorial-finetune.jpg"
+    src="https://bonya.ai/assets/video/tutorial-finetune.mp4"
+    title="Fine-tune a model on your own data"
+  ></video>
+</Frame>
+
+1. In the [console](https://console.bonya.ai), open **Datasets** and select **New dataset**. Upload a JSONL or Parquet file, or import a dataset from Hugging Face.
+2. When every row is checked, select **Train a model with it**.
+3. Pick a model to start from. The default settings suit most jobs.
+4. Name your model, confirm the license if asked, and select **Start training**.
+5. When training is complete, select **Deploy this version** to serve it on an endpoint.
